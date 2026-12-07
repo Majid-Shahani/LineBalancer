@@ -1,47 +1,32 @@
+/// @file diagnostics.ixx
+/// @brief Module `srv.diagnostics`: the HTTP error kind that wraps
+///        `LS::Diagnostics`.
+/// @see Specs §2.7, §3.2
 export module srv.diagnostics;
 
-import nlohmann.json;
+import LineSimulator;
 import std;
 
 export namespace Srv {
 
+/// Whether a rejected body was not JSON at all or JSON that breaks the schema.
 enum class JSONError : std::uint8_t {
-  Malformed, // not JSON
-  Invalid,   // Incorrect JSON
+  Malformed, ///< syntax error or number overflow (HTTP 400)
+  Invalid,   ///< structural or semantic issues (HTTP 422)
 };
 
-struct ErrorPos {
-  std::uint64_t offset{}; // in bytes
-  std::uint64_t line{1};
-  std::uint64_t column{1};
+/// A rejected submission: its kind and its issues.
+struct ParseFailure {
+  JSONError kind{JSONError::Invalid}; ///< HTTP kind
+  LS::Diagnostics diagnostics;        ///< at most `LS::maxIssues` issues
 };
 
-struct Issue {
-  std::string path;
-  std::string message;
-  std::optional<ErrorPos> pos;
-};
-
-struct Diagnostics {
-  static constexpr std::size_t maxIssues{64};
-
-  JSONError kind{JSONError::Invalid};
-  std::vector<Issue> issues;
-  bool truncated{false};
-
-  void add(std::string path, std::string message,
-           std::optional<ErrorPos> pos = {}) {
-    if (issues.size() >= maxIssues) {
-      truncated = true;
-      return;
-    }
-    issues.push_back(
-        {.path = std::move(path), .message = std::move(message), .pos = pos});
-  }
-
-  [[nodiscard]] bool full() const noexcept {
-    return issues.size() >= maxIssues;
-  }
-};
+/// @brief Return the HTTP status for a failure kind.
+/// @param[in] kind the failure kind
+/// @return 400 for Malformed, 422 for Invalid
+/// @note O(1), reentrant. @see Specs §3.2
+[[nodiscard]] constexpr int httpStatus(JSONError kind) noexcept {
+  return kind == JSONError::Malformed ? 400 : 422;
+}
 
 } // namespace Srv

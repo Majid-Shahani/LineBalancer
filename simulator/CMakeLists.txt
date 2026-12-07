@@ -21,11 +21,14 @@ target_sources(simulator
     BASE_DIRS include
     FILES
       include/core.ixx
+      include/model.ixx
+      include/diagnostics.ixx
   PRIVATE
     FILE_SET SOURCES
     BASE_DIRS src
     FILES
       src/core.cpp
+      src/diagnostics.cpp
 )
 
 install(TARGETS

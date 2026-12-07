@@ -1,10 +1,8 @@
+/// @file core.ixx
+/// @brief Primary interface of module `LineSimulator`; re-exports every
+///        partition so users write `import LineSimulator;`.
+/// @see Specs §2.6
 export module LineSimulator;
 
-import std;
-
-// LineSimulator namespace
-export namespace LS {
-
-struct Model {};
-
-} // namespace LS
+export import :model;
+export import :diagnostics;

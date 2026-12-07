@@ -48,10 +48,8 @@ int main() {
 
     auto model{Srv::parseRequest(req.body)};
     if (!model) {
-      res.status =
-          (model.error().kind == Srv::JSONError::Malformed ? 400 : 422);
-
-      res.set_content(Srv::toResponseBody(model.error()), "application/json");
+      res.status = Srv::httpStatus(model.error().kind);
+      res.set_content(Srv::errorBody(model.error()), "application/json");
       return;
     }
 
