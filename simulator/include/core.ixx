@@ -9,3 +9,4 @@ export import :diagnostics;
 export import :rng;
 export import :compile;
 export import :engine;
+export import :stats;

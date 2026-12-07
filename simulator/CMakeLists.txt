@@ -26,6 +26,7 @@ target_sources(simulator
       include/rng.ixx
       include/compile.ixx
       include/engine.ixx
+      include/stats.ixx
   PRIVATE
     FILE_SET SOURCES
     BASE_DIRS src
@@ -35,6 +36,7 @@ target_sources(simulator
       src/rng.cpp
       src/compile.cpp
       src/engine.cpp
+      src/stats.cpp
 )
 
 install(TARGETS

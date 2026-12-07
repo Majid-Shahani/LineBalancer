@@ -30,6 +30,7 @@ target_sources(tests
       src/serverTests.cpp
       src/compileTests.cpp
       src/engineTests.cpp
+      src/statisticsTests.cpp
       ${CMAKE_CURRENT_SOURCE_DIR}/../server/src/parser.cpp
 )
 
