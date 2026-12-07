@@ -27,6 +27,9 @@ target_sources(simulator
       include/compile.ixx
       include/engine.ixx
       include/stats.ixx
+      include/diagnosis.ixx
+      include/report.ixx
+      include/runner.ixx
   PRIVATE
     FILE_SET SOURCES
     BASE_DIRS src
@@ -37,6 +40,9 @@ target_sources(simulator
       src/compile.cpp
       src/engine.cpp
       src/stats.cpp
+      src/diagnosis.cpp
+      src/report.cpp
+      src/runner.cpp
 )
 
 install(TARGETS

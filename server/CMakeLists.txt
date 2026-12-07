@@ -32,6 +32,7 @@ target_sources(server
   FILES
     src/EntryPoint.cpp
     src/parser.cpp
+    src/reportJson.cpp
 )
 
 target_link_libraries(server

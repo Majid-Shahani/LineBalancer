@@ -31,7 +31,9 @@ target_sources(tests
       src/compileTests.cpp
       src/engineTests.cpp
       src/statisticsTests.cpp
+      src/runnerTests.cpp
       ${CMAKE_CURRENT_SOURCE_DIR}/../server/src/parser.cpp
+      ${CMAKE_CURRENT_SOURCE_DIR}/../server/src/reportJson.cpp
 )
 
 target_link_libraries(tests

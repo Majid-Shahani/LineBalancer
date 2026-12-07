@@ -10,3 +10,6 @@ export import :rng;
 export import :compile;
 export import :engine;
 export import :stats;
+export import :diagnosis;
+export import :report;
+export import :runner;

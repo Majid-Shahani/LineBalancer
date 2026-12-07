@@ -45,4 +45,27 @@ parseRequest(std::string_view body);
 /// @note reentrant. @see Specs §3.2, §4.10
 [[nodiscard]] std::string acceptedBody(std::span<const LS::Warning> warnings);
 
+/// Report detail levels (Specs §12.1).
+enum class Detail : std::uint8_t { Summary, Full };
+
+/// @brief Parse the `detail` query value; empty means `summary`.
+/// @return the level, or empty for an unknown value (400 `bad_request`)
+[[nodiscard]] std::optional<Detail> parseDetail(std::string_view text) noexcept;
+
+/// @brief Write the status body `{state, repsDone, repsTotal, fraction, message?}`.
+/// @note reentrant. @see Specs §12.2
+[[nodiscard]] std::string statusToJson(const LS::JobStatus& status);
+
+/// @brief Write the 409 `not_finished` body, which carries the status.
+/// @note reentrant. @see Specs §12.1
+[[nodiscard]] std::string notFinishedBody(const LS::JobStatus& status);
+
+/// @brief Write a report.
+/// @param[in] report the report of a completed job
+/// @param[in] detail `Summary` omits `series` and `replications` and caps the
+///            ranking at 20 entries
+/// @return the JSON text; numbers rounded to 6 decimals
+/// @note O(size of the output), reentrant. @see Specs §12.3 to §12.7
+[[nodiscard]] std::string reportToJson(const LS::Report& report, Detail detail);
+
 } // namespace Srv
