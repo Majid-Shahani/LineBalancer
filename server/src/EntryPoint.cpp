@@ -6,7 +6,10 @@ import std;
 
 namespace {
 
+constexpr const char* jsonType{"application/json"};
+
 httplib::SSLServer g_Srv{"cert.pem", "key.pem"};
+LS::Runner g_Runner{{}}; // the one runner of the server (Specs §9.1)
 
 void setupServerSettings() {
   g_Srv.new_task_queue = [] {
@@ -14,6 +17,7 @@ void setupServerSettings() {
   };
   g_Srv.set_keep_alive_max_count(0); // unlimited requests per tcp handshake
   g_Srv.set_keep_alive_timeout(5);   // in seconds
+  g_Srv.set_payload_max_length(LS::maxBodyBytes); // 413 above 2 MiB
 }
 
 void setupExecutable() {
@@ -22,49 +26,76 @@ void setupExecutable() {
   std::signal(2, stop);  // SIGINT
 }
 
+void reply(httplib::Response& res, int status, const std::string& body) {
+  res.status = status;
+  res.set_content(body, jsonType);
+}
+
+/// POST /simulation (Specs §3.2).
+void submit(const httplib::Request& req, httplib::Response& res) {
+  if (!req.get_header_value("Content-Type").starts_with("application/json"))
+    return reply(res, 415, Srv::simpleErrorBody("unsupported_media_type"));
+
+  auto model{Srv::parseRequest(req.body)};
+  if (!model)
+    return reply(res, Srv::httpStatus(model.error().kind), Srv::errorBody(model.error()));
+
+  auto compiled{LS::compile(*model)};
+  if (!compiled) {
+    const Srv::ParseFailure failure{Srv::JSONError::Invalid, std::move(compiled.error())};
+    return reply(res, Srv::httpStatus(failure.kind), Srv::errorBody(failure));
+  }
+  auto job{std::make_shared<const LS::Compilation>(std::move(*compiled))};
+  if (auto started{g_Runner.start(job)}; !started) {
+    if (started.error() == LS::StartError::Busy)
+      return reply(res, 409, Srv::simpleErrorBody("busy"));
+    return reply(res, 503, Srv::simpleErrorBody("resource_exhausted"));
+  }
+  reply(res, 202, Srv::acceptedBody(job->warnings));
+}
+
+/// GET /simulation/report (Specs §12.1).
+void report(const httplib::Request& req, httplib::Response& res) {
+  const auto detail{Srv::parseDetail(req.get_param_value("detail"))};
+  if (!detail)
+    return reply(res, 400, Srv::simpleErrorBody("bad_request", "detail must be summary or full"));
+  const auto result{g_Runner.result()};
+  if (!result) {
+    switch (result.error()) {
+    case LS::ResultError::NoJob:
+      return reply(res, 404, Srv::simpleErrorBody("no_job"));
+    case LS::ResultError::NotFinished:
+      return reply(res, 409, Srv::notFinishedBody(g_Runner.status()));
+    case LS::ResultError::Cancelled:
+      return reply(res, 410, Srv::simpleErrorBody("cancelled"));
+    case LS::ResultError::Failed:
+      return reply(res, 500, Srv::simpleErrorBody("failed", g_Runner.status().message));
+    }
+  }
+  reply(res, 200, Srv::reportToJson(**result, *detail));
+}
+
+/// DELETE /simulation (Specs §12.1).
+void cancel(const httplib::Request&, httplib::Response& res) {
+  if (auto c{g_Runner.cancel()}; !c)
+    return c.error() == LS::CancelError::NoJob
+               ? reply(res, 404, Srv::simpleErrorBody("no_job"))
+               : reply(res, 409, Srv::simpleErrorBody("not_running"));
+  reply(res, 200, Srv::statusToJson(g_Runner.status()));
+}
+
 } // namespace
 
 int main() {
   setupExecutable();
   setupServerSettings();
 
-  g_Srv.Get("/", [](const auto& req, auto& res) {
-    res.set_content(req.body, "text/plain");
-    res.status = 200;
+  g_Srv.Post("/simulation", submit);
+  g_Srv.Get("/simulation", [](const httplib::Request&, httplib::Response& res) {
+    reply(res, 200, Srv::statusToJson(g_Runner.status()));
   });
-
-  g_Srv.Get("/simulation", [](const auto&, auto& res) {
-    res.set_content("no simulation in progress!", "text/plain");
-    res.status = 200;
-  });
-
-  g_Srv.Post("/simulation", [](const auto& req, auto& res) {
-    if (!req.get_header_value("Content-Type").starts_with("application/json")) {
-      res.status = 415;
-      res.set_content(R"({"error":"unsupported_media_type"})",
-                      "application/json");
-      return;
-    }
-
-    auto model{Srv::parseRequest(req.body)};
-    if (!model) {
-      res.status =
-          (model.error().kind == Srv::JSONError::Malformed ? 400 : 422);
-
-      res.set_content(Srv::toResponseBody(model.error()), "application/json");
-      return;
-    }
-
-    // try submit
-    // if (!submitted) {
-    //  res.status = 409;
-    //  res.set_content(R"({"error":"busy"})", "application/json");
-    // }
-
-    res.status = 202;
-    res.set_content("Simulation Started, use GET to check progress.",
-                    "text/plain");
-  });
+  g_Srv.Get("/simulation/report", report);
+  g_Srv.Delete("/simulation", cancel);
 
   std::cout << "\nServer Listening On localhost:8443\n";
   g_Srv.listen("localhost", 8443);

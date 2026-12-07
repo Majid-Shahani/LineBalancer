@@ -5,13 +5,7 @@ set_target_properties(server
     CXX_MODULE_STD ON
 )
 
-if (HTTPLIB_REQUIRE_OPENSSL)
-  target_link_libraries(server
-    PRIVATE
-      ssl
-      crypto
-  )
-endif()
+# OpenSSL comes in through httplib::httplib, which links it publicly.
 
 target_compile_definitions(server
   PRIVATE
@@ -32,6 +26,7 @@ target_sources(server
   FILES
     src/EntryPoint.cpp
     src/parser.cpp
+    src/reportJson.cpp
 )
 
 target_link_libraries(server

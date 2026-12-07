@@ -54,6 +54,15 @@ set(HTTPLIB_BUILD_MODULES ON CACHE INTERNAL "")
 set(HTTPLIB_REQUIRE_OPENSSL ON CACHE INTERNAL "")
 set(HTTPLIB_INSTALL OFF CACHE INTERNAL "")
 add_subdirectory(vendor/cpp-httplib)
+# The generated httplib module defines _SSIZE_T_DEFINED in its global module
+# fragment without the matching `using ssize_t`, so MSVC never sees ssize_t.
+if (MSVC)
+  set_source_files_properties(
+    ${CMAKE_CURRENT_BINARY_DIR}/vendor/cpp-httplib/out/httplib.cppm
+    TARGET_DIRECTORY httplib
+    PROPERTIES COMPILE_DEFINITIONS ssize_t=__int64
+  )
+endif()
 install(FILES vendor/cpp-httplib/LICENSE
         DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/httplib
 )
