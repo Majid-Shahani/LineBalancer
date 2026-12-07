@@ -6,3 +6,4 @@ export module LineSimulator;
 
 export import :model;
 export import :diagnostics;
+export import :rng;
