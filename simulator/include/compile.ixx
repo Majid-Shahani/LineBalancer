@@ -89,6 +89,7 @@ struct BeltStats {
   std::uint32_t since;       ///< control: last flush time
   std::uint8_t active;       ///< control: active in the last interval
   std::uint8_t pad[3];       ///< zero
+  friend bool operator==(const BeltStats&, const BeltStats&) = default;
 };
 static_assert(sizeof(BeltStats) == 72);
 
@@ -103,6 +104,7 @@ struct StationStats {
   std::uint8_t code;                 ///< control: current state code
   std::uint8_t active;               ///< control: active in the last interval
   std::uint8_t pad[6];               ///< zero
+  friend bool operator==(const StationStats&, const StationStats&) = default;
 };
 static_assert(sizeof(StationStats) == 128);
 

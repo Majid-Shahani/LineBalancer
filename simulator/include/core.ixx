@@ -8,3 +8,4 @@ export import :model;
 export import :diagnostics;
 export import :rng;
 export import :compile;
+export import :engine;
