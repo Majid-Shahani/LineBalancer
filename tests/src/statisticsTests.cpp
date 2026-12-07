@@ -67,9 +67,11 @@ TEST(Welford, MatchesTwoPass) {
 }
 
 TEST(mserTruncation, FindsKnownTransient) {
+  // Every stationary point deviates equally, so dropping one more point
+  // never lowers MSER.
   std::vector<double> y(200, 10.0);
   for (int j{}; j < 200; ++j)
-    y[j] += 0.01 * std::sin(j * 1.7);
+    y[j] += (j % 2 == 0) ? 0.01 : -0.01;
   EXPECT_EQ(LS::mserTruncation(y), 0);
   for (int j{}; j < 12; ++j)
     y[j] = 2.0;
