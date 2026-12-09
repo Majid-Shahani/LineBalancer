@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "recipe_type_mismatch",
+      "path": "/nodes/station/2/ops/1"
+    }
+  ]
+}

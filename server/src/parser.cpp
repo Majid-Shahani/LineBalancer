@@ -293,7 +293,8 @@ void walkOperations(Walker& w, const json& ops, LS::Model& m) {
   const std::string p{"/operations"};
   if (!w.object(ops, p, {"transform", "tag", "attach"}))
     return;
-  w.arrayField(ops, "transform", p, 0, LS::maxOperations,
+  constexpr std::size_t unbounded{std::numeric_limits<std::size_t>::max()};
+  w.arrayField(ops, "transform", p, 0, unbounded,
                [&](const json& j, const std::string& ep) {
                  LS::TransformOp op;
                  if (w.object(j, ep, {"id", "needs", "output", "consumes"})) {
@@ -304,7 +305,7 @@ void walkOperations(Walker& w, const json& ops, LS::Model& m) {
                  }
                  m.transforms.push_back(std::move(op));
                });
-  w.arrayField(ops, "tag", p, 0, LS::maxOperations,
+  w.arrayField(ops, "tag", p, 0, unbounded,
                [&](const json& j, const std::string& ep) {
                  LS::TagOp op;
                  if (w.object(j, ep, {"id", "needs", "adds"})) {
@@ -315,7 +316,7 @@ void walkOperations(Walker& w, const json& ops, LS::Model& m) {
                  }
                  m.tags.push_back(std::move(op));
                });
-  w.arrayField(ops, "attach", p, 0, LS::maxOperations,
+  w.arrayField(ops, "attach", p, 0, unbounded,
                [&](const json& j, const std::string& ep) {
                  LS::AttachOp op;
                  if (w.object(j, ep, {"id", "needs", "consumes", "adds"})) {
@@ -339,8 +340,8 @@ void walkNodes(Walker& w, const json& nodes, LS::Model& m) {
   if (!w.object(nodes,
                 p, {"source", "splitter", "merger", "station", "sink", "belt"}))
     return;
-  constexpr std::size_t any{LS::maxComponents};
-  w.arrayField(nodes, "source", p, 1, any,
+  constexpr std::size_t unbounded{std::numeric_limits<std::size_t>::max()};
+  w.arrayField(nodes, "source", p, 1, unbounded,
                [&](const json& j, const std::string& ep) {
                  LS::Source s;
                  if (w.object(j, ep, {"id", "itemId", "output"})) {
@@ -351,7 +352,7 @@ void walkNodes(Walker& w, const json& nodes, LS::Model& m) {
                  m.sources.push_back(std::move(s));
                });
   w.arrayField(
-      nodes, "splitter", p, 0, any, [&](const json& j, const std::string& ep) {
+      nodes, "splitter", p, 0, unbounded, [&](const json& j, const std::string& ep) {
         LS::Splitter s;
         if (w.object(j, ep, {"id", "input", "outputs", "outputPolicy"})) {
           s.id = w.idField(j, "id", ep);
@@ -365,7 +366,7 @@ void walkNodes(Walker& w, const json& nodes, LS::Model& m) {
         m.splitters.push_back(std::move(s));
       });
   w.arrayField(
-      nodes, "merger", p, 0, any, [&](const json& j, const std::string& ep) {
+      nodes, "merger", p, 0, unbounded, [&](const json& j, const std::string& ep) {
         LS::Merger s;
         if (w.object(j, ep, {"id", "output", "inputs", "inputPolicy"})) {
           s.id = w.idField(j, "id", ep);
@@ -378,7 +379,7 @@ void walkNodes(Walker& w, const json& nodes, LS::Model& m) {
         m.mergers.push_back(std::move(s));
       });
   w.arrayField(
-      nodes, "station", p, 0, any, [&](const json& j, const std::string& ep) {
+      nodes, "station", p, 0, LS::maxStations, [&](const json& j, const std::string& ep) {
         LS::Station s;
         if (w.object(j, ep, {"id", "output", "inputs", "inputPolicy", "ops"})) {
           s.id = w.idField(j, "id", ep);
@@ -406,7 +407,7 @@ void walkNodes(Walker& w, const json& nodes, LS::Model& m) {
         }
         m.stations.push_back(std::move(s));
       });
-  w.arrayField(nodes, "sink", p, 1, any,
+  w.arrayField(nodes, "sink", p, 1, unbounded,
                [&](const json& j, const std::string& ep) {
                  LS::Sink s;
                  if (w.object(j, ep, {"id", "inputs", "needs"})) {
@@ -418,7 +419,7 @@ void walkNodes(Walker& w, const json& nodes, LS::Model& m) {
                  m.sinks.push_back(std::move(s));
                });
   w.arrayField(
-      nodes, "belt", p, 1, any, [&](const json& j, const std::string& ep) {
+      nodes, "belt", p, 1, unbounded, [&](const json& j, const std::string& ep) {
         LS::Belt b;
         if (w.object(j, ep, {"id", "from", "to", "travelTime", "capacity"})) {
           b.id = w.idField(j, "id", ep);
@@ -433,13 +434,16 @@ void walkNodes(Walker& w, const json& nodes, LS::Model& m) {
         m.belts.push_back(std::move(b));
       });
 
-  if (arraySize(nodes, "station") > LS::maxStations)
-    w.add(IssueCode::TooMany, p + "/station",
-          std::format("at most {} stations", LS::maxStations));
   std::size_t total{};
-  for (const auto* k : {"source", "splitter", "merger", "station", "sink", "belt"})
-    total += arraySize(nodes, k);
-  if (total < LS::minComponents)
+  bool allArrays{true};
+  for (const auto* k : {"source", "splitter", "merger", "station", "sink", "belt"}) {
+    const auto it{nodes.find(k)};
+    if (it == nodes.end() || !it->is_array())
+      allArrays = false;
+    else
+      total += it->size();
+  }
+  if (allArrays && total < LS::minComponents)
     w.add(IssueCode::TooFew, p,
           std::format("needs at least {} components", LS::minComponents));
   else if (total > LS::maxComponents)

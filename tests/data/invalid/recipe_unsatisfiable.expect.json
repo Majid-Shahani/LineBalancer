@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "recipe_unsatisfiable",
+      "path": "/nodes/station/2/ops/3"
+    }
+  ]
+}

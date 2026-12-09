@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "belt_self_loop",
+      "path": "/nodes/belt/0"
+    }
+  ]
+}

@@ -3,8 +3,8 @@ import { useLine } from '../context/LineContext.js';
 const DOMAIN_RULE_SUMMARY = [
   {
     id: 'schema',
-    title: 'AJV JSON Schema v1',
-    desc: 'Enforces required fields, policy enums, station ops XOR candidates, and positive numbers.',
+    title: 'AJV JSON Schema v2 (Spec Rev 3)',
+    desc: 'Enforces version 2, integer ticks, ID patterns, fixed station ops, and confidence ∈ {90, 95, 99}.',
   },
   {
     id: 'op-ns',
@@ -14,22 +14,22 @@ const DOMAIN_RULE_SUMMARY = [
   {
     id: 'node-ns',
     title: 'Shared Nodes & Belts Namespace',
-    desc: 'All IDs across source, splitter, station, sink, and belt must be globally unique.',
+    desc: 'All IDs across source, splitter, merger, station, sink, and belt must be globally unique.',
   },
   {
     id: 'item-tag',
-    title: 'Item & Tag Integrity',
-    desc: 'Every referenced itemId and tag must be declared in the items catalog.',
+    title: 'Item, Tag & Sink Integrity',
+    desc: 'Referenced items/tags must be declared, transforms change type, and sinks share one requirement.',
   },
   {
     id: 'port-belt',
-    title: 'Bidirectional Port-Belt Agreement',
-    desc: 'Belt from/to node IDs must agree with source, splitter, station, and sink ports.',
+    title: 'Bidirectional Port-Belt Agreement & DAG',
+    desc: 'Belt from/to must match source, splitter, merger, station, and sink ports without cycles.',
   },
   {
-    id: 'dag',
-    title: 'Layout Acyclicity (DAG)',
-    desc: 'Conveyor belts must form a directed acyclic graph without loops.',
+    id: 'reach',
+    title: 'Recipes, Routing & Warm-Up',
+    desc: 'Recipes must satisfy slot/type rules, states must reach sinks, and warmup ≤ floor(horizon / 2).',
   },
 ];
 
@@ -46,7 +46,7 @@ export default function ValidationDrawer() {
         <div>
           <h2 className="wb-drawer-title">Two-Tier Load-Time Validator</h2>
           <p className="wb-drawer-subtitle">
-            AJV Schema v1 + Semantic Domain Checks
+            AJV Schema v2 + Spec Rev 3 Semantic Checks
           </p>
         </div>
         <button
@@ -65,24 +65,29 @@ export default function ValidationDrawer() {
         >
           <strong>
             {isValid
-              ? 'All Schema & Domain Checks Passing'
+              ? 'All Schema v2 & Semantic Checks Passing'
               : `${schemaErrors.length + domainErrors.length} Issue(s) Detected`}
           </strong>
           <span>
-            {schemaErrors.length} schema error(s), {domainErrors.length} domain
-            error(s), {warnings.length} warning(s)
+            {schemaErrors.length} structure error(s), {domainErrors.length}{' '}
+            semantic error(s), {warnings.length} warning(s)
           </span>
         </div>
 
         {schemaErrors.length > 0 && (
           <section className="wb-drawer-section">
             <h3 className="wb-section-heading">
-              Tier 1: JSON Schema Errors ({schemaErrors.length})
+              Tier 1: JSON Schema v2 Errors ({schemaErrors.length})
             </h3>
             <ul className="wb-issue-list">
               {schemaErrors.map((err, idx) => (
                 <li key={idx} className="wb-issue-item is-error">
-                  <code className="wb-issue-path">{err.path}</code>
+                  <div className="wb-issue-meta">
+                    {err.code && (
+                      <span className="wb-badge wb-badge-red">{err.code}</span>
+                    )}
+                    <code className="wb-issue-path">{err.path}</code>
+                  </div>
                   <span>{err.message}</span>
                 </li>
               ))}
@@ -93,14 +98,14 @@ export default function ValidationDrawer() {
         {domainErrors.length > 0 && (
           <section className="wb-drawer-section">
             <h3 className="wb-section-heading">
-              Tier 2: Semantic Domain Errors ({domainErrors.length})
+              Tier 2: Semantic Errors ({domainErrors.length})
             </h3>
             <ul className="wb-issue-list">
               {domainErrors.map((err, idx) => (
                 <li key={idx} className="wb-issue-item is-error">
                   <div className="wb-issue-meta">
                     <span className="wb-badge wb-badge-red">
-                      {err.category}
+                      {err.code || err.category}
                     </span>
                     <code className="wb-issue-path">{err.path}</code>
                   </div>
@@ -119,7 +124,7 @@ export default function ValidationDrawer() {
                 <li key={idx} className="wb-issue-item is-warning">
                   <div className="wb-issue-meta">
                     <span className="wb-badge wb-badge-amber">
-                      {w.category}
+                      {w.code || w.category}
                     </span>
                     <code className="wb-issue-path">{w.path}</code>
                   </div>

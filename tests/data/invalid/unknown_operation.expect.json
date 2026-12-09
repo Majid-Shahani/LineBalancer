@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "unknown_operation",
+      "path": "/nodes/station/0/ops/0/opId"
+    }
+  ]
+}

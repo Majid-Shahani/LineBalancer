@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { normalizeRequirement } from '../../utils/serializer.js';
+import { ID_REGEX, LIMITS } from '../../schema/limits.js';
 
 export default function OperationModal({
   items,
@@ -27,7 +28,9 @@ export default function OperationModal({
         tags: c.tags || [],
       }));
     }
-    return [{ itemId: defaultItemId, tags: [] }];
+    return initialKind === 'attach'
+      ? [{ itemId: defaultItemId, tags: [] }]
+      : [];
   });
   const [error, setError] = useState('');
 
@@ -75,7 +78,21 @@ export default function OperationModal({
     );
   };
 
+  const handleKindChange = (nextKind) => {
+    setKind(nextKind);
+    if (nextKind === 'attach' && consumesList.length === 0) {
+      setConsumesList([{ itemId: defaultItemId, tags: [] }]);
+    }
+  };
+
   const handleAddConsumesRow = () => {
+    if (consumesList.length >= LIMITS.maxConsumesPerOp) {
+      setError(
+        `An operation can consume at most ${LIMITS.maxConsumesPerOp} components.`
+      );
+      return;
+    }
+    setError('');
     setConsumesList((prev) => [...prev, { itemId: defaultItemId, tags: [] }]);
   };
 
@@ -90,6 +107,12 @@ export default function OperationModal({
     const trimmedId = opId.trim();
     if (!trimmedId) {
       setError('Operation ID is required.');
+      return;
+    }
+    if (!ID_REGEX.test(trimmedId)) {
+      setError(
+        `Operation ID "${trimmedId}" must start with a letter and use only letters, digits, or '_' (max ${LIMITS.maxIdLength} chars).`
+      );
       return;
     }
     if (!needsItemId) {
@@ -108,11 +131,26 @@ export default function OperationModal({
         setError('Transform operation requires an output itemId.');
         return;
       }
+      if (outputItemId === needsItemId) {
+        setError(
+          'Transform output item must differ from the base needed item (transform_same_type).'
+        );
+        return;
+      }
+      if (consumesList.length > LIMITS.maxConsumesPerOp) {
+        setError(
+          `Transform can consume at most ${LIMITS.maxConsumesPerOp} components.`
+        );
+        return;
+      }
       payload = {
         id: trimmedId,
         needs: normalizedNeeds,
         output: outputItemId,
       };
+      if (consumesList.length > 0) {
+        payload.consumes = consumesList.map(normalizeRequirement);
+      }
     } else if (kind === 'tag') {
       if (addsTags.length === 0) {
         setError('Tag operation requires at least one tag in `adds`.');
@@ -190,7 +228,7 @@ export default function OperationModal({
                     key={k}
                     type="button"
                     className={`wb-seg-btn ${kind === k ? 'is-active' : ''}`}
-                    onClick={() => setKind(k)}
+                    onClick={() => handleKindChange(k)}
                   >
                     {k}
                   </button>
@@ -279,76 +317,92 @@ export default function OperationModal({
             </div>
           )}
 
-          {kind === 'attach' && (
+          {(kind === 'attach' || kind === 'transform') && (
             <div className="wb-field-box">
               <div className="wb-row-between">
-                <div className="wb-field-box-title">Consumed Components</div>
+                <div className="wb-field-box-title">
+                  {kind === 'transform'
+                    ? 'Consumed Components (Optional, 0–7)'
+                    : 'Consumed Components (1–7)'}
+                </div>
                 <button
                   type="button"
                   className="wb-btn wb-btn-secondary wb-btn-xs"
                   onClick={handleAddConsumesRow}
+                  disabled={consumesList.length >= LIMITS.maxConsumesPerOp}
                 >
                   + Add Component
                 </button>
               </div>
 
-              <div className="wb-consumes-list">
-                {consumesList.map((cons, idx) => {
-                  const consAllowedTags = getAllowedTags(cons.itemId);
-                  return (
-                    <div key={idx} className="wb-consumes-row">
-                      <div className="wb-row-between">
-                        <span className="wb-field-label">
-                          Component #{idx + 1}
-                        </span>
-                        {consumesList.length > 1 && (
-                          <button
-                            type="button"
-                            className="wb-text-btn wb-text-danger"
-                            onClick={() => handleRemoveConsumesRow(idx)}
-                          >
-                            Remove
-                          </button>
+              {consumesList.length === 0 ? (
+                <p className="wb-muted-note">
+                  No additional consumed components. Add one if this transform
+                  consumes secondary parts (e.g. packaging).
+                </p>
+              ) : (
+                <div className="wb-consumes-list">
+                  {consumesList.map((cons, idx) => {
+                    const consAllowedTags = getAllowedTags(cons.itemId);
+                    const canRemove =
+                      kind === 'transform' || consumesList.length > 1;
+                    return (
+                      <div key={idx} className="wb-consumes-row">
+                        <div className="wb-row-between">
+                          <span className="wb-field-label">
+                            Component #{idx + 1}
+                          </span>
+                          {canRemove && (
+                            <button
+                              type="button"
+                              className="wb-text-btn wb-text-danger"
+                              onClick={() => handleRemoveConsumesRow(idx)}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                        <select
+                          className="wb-select"
+                          value={cons.itemId}
+                          onChange={(e) =>
+                            handleConsumesItemChange(idx, e.target.value)
+                          }
+                        >
+                          {items.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.id}
+                            </option>
+                          ))}
+                        </select>
+
+                        {consAllowedTags.length > 0 && (
+                          <div className="wb-chip-picker">
+                            {consAllowedTags.map((t) => {
+                              const active = (cons.tags || []).includes(t);
+                              return (
+                                <button
+                                  key={t}
+                                  type="button"
+                                  className={`wb-pick-chip ${
+                                    active ? 'is-picked' : ''
+                                  }`}
+                                  onClick={() =>
+                                    handleConsumesTagToggle(idx, t)
+                                  }
+                                >
+                                  {active ? '✓ ' : '+ '}
+                                  {t}
+                                </button>
+                              );
+                            })}
+                          </div>
                         )}
                       </div>
-                      <select
-                        className="wb-select"
-                        value={cons.itemId}
-                        onChange={(e) =>
-                          handleConsumesItemChange(idx, e.target.value)
-                        }
-                      >
-                        {items.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.id}
-                          </option>
-                        ))}
-                      </select>
-
-                      {consAllowedTags.length > 0 && (
-                        <div className="wb-chip-picker">
-                          {consAllowedTags.map((t) => {
-                            const active = (cons.tags || []).includes(t);
-                            return (
-                              <button
-                                key={t}
-                                type="button"
-                                className={`wb-pick-chip ${
-                                  active ? 'is-picked' : ''
-                                }`}
-                                onClick={() => handleConsumesTagToggle(idx, t)}
-                              >
-                                {active ? '✓ ' : '+ '}
-                                {t}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 

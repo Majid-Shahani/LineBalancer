@@ -88,17 +88,17 @@ export default function OperationsPanel() {
 
   const flatOps = useMemo(() => {
     const list = [];
-    for (const op of model.operations.transform || []) {
+    for (const op of model?.operations?.transform || []) {
       list.push({ ...op, kind: 'transform' });
     }
-    for (const op of model.operations.tag || []) {
+    for (const op of model?.operations?.tag || []) {
       list.push({ ...op, kind: 'tag' });
     }
-    for (const op of model.operations.attach || []) {
+    for (const op of model?.operations?.attach || []) {
       list.push({ ...op, kind: 'attach' });
     }
     return list;
-  }, [model.operations]);
+  }, [model]);
 
   const filteredOps = useMemo(() => {
     if (filterKind === 'all') return flatOps;
@@ -107,10 +107,10 @@ export default function OperationsPanel() {
 
   const getStationsUsingOp = (opId) => {
     const stations = [];
-    for (const st of model.nodes.station || []) {
-      const inOps = (st.ops || []).some((e) => e.opId === opId);
-      const inCand = (st.candidates || []).some((e) => e.opId === opId);
-      if (inOps || inCand) stations.push(st.id);
+    for (const st of model?.nodes?.station || []) {
+      if ((st.ops || []).some((e) => e.opId === opId)) {
+        stations.push(st.id);
+      }
     }
     return stations;
   };
@@ -242,7 +242,10 @@ export default function OperationsPanel() {
                         needs: <strong>{formatReqPill(op.needs)}</strong>
                       </span>
 
-                      {op.kind === 'attach' && (
+                      {(op.kind === 'attach' ||
+                        (op.kind === 'transform' &&
+                          Array.isArray(op.consumes) &&
+                          op.consumes.length > 0)) && (
                         <>
                           <span className="wb-flow-arrow">+</span>
                           <span className="wb-flow-pill is-consume">
@@ -289,7 +292,7 @@ export default function OperationsPanel() {
 
       {modalState && (
         <OperationModal
-          items={model.items}
+          items={Array.isArray(model?.items) ? model.items : []}
           initialKind={modalState.kind}
           initialOp={modalState.op}
           onSave={saveOperation}

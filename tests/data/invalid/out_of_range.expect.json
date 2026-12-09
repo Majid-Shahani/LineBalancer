@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "out_of_range",
+      "path": "/nodes/belt/0/capacity"
+    }
+  ]
+}

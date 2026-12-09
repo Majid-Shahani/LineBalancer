@@ -108,8 +108,10 @@ struct BeltRow {
 struct EvidenceRow {
   std::string name;
   double value{};
-  std::vector<std::pair<std::string, double>> list; ///< (id, value); used when not empty
+  std::vector<std::pair<std::string, double>> list; ///< (id, value); used when isList
+  std::vector<std::pair<KindId, MetricStat>> metrics; ///< (component, metric); used when isMetricList
   bool isList{};
+  bool isMetricList{};
 };
 struct FindingRow {
   std::string_view code;

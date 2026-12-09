@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "unsupported_version",
+      "path": "/version"
+    }
+  ]
+}

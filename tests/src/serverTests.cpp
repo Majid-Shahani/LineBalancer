@@ -223,3 +223,53 @@ TEST(acceptedBody, ListsWarnings) {
   EXPECT_EQ(body["state"], "running");
   EXPECT_EQ(body["warnings"][0]["code"], "mean_shift");
 }
+
+TEST(parseDetail, ParsesValidAndRejectsUnknown) {
+  EXPECT_EQ(Srv::parseDetail(""), Srv::Detail::Summary);
+  EXPECT_EQ(Srv::parseDetail("summary"), Srv::Detail::Summary);
+  EXPECT_EQ(Srv::parseDetail("full"), Srv::Detail::Full);
+  EXPECT_FALSE(Srv::parseDetail("verbose").has_value());
+}
+
+TEST(statusToJson, FormatsStatesAndNotFinishedBody) {
+  const LS::JobStatus running{LS::JobState::Running, 3, 10, 0.35, ""};
+  const auto s{json::parse(Srv::statusToJson(running))};
+  EXPECT_EQ(s["state"], "running");
+  EXPECT_EQ(s["repsDone"], 3);
+  EXPECT_EQ(s["repsTotal"], 10);
+  EXPECT_DOUBLE_EQ(s["fraction"].get<double>(), 0.35);
+  EXPECT_FALSE(s.contains("message"));
+
+  const auto nf{json::parse(Srv::notFinishedBody(running))};
+  EXPECT_EQ(nf["error"], "not_finished");
+  EXPECT_EQ(nf["status"]["state"], "running");
+
+  const LS::JobStatus failed{LS::JobState::Failed, 1, 10, 0.1, "oom"};
+  const auto fj{json::parse(Srv::statusToJson(failed))};
+  EXPECT_EQ(fj["state"], "failed");
+  EXPECT_EQ(fj["message"], "oom");
+}
+
+TEST(parseRequest, ReportsTooManyOnceForStationsAndOperations) {
+  auto st{sample()};
+  for (int i{}; i < 515; ++i)
+    st["nodes"]["station"].push_back(st["nodes"]["station"][0]);
+  const auto fs{failure(st)};
+  const auto stCount{std::ranges::count_if(fs.diagnostics.issues, [](const LS::Issue& i) {
+    return i.code == IssueCode::TooMany && i.path == "/nodes/station";
+  })};
+  EXPECT_EQ(stCount, 1);
+
+  auto ops{sample()};
+  for (int i{}; i < 1025; ++i)
+    ops["operations"]["tag"].push_back(ops["operations"]["tag"][0]);
+  const auto fo{failure(ops)};
+  const auto opCount{std::ranges::count_if(fo.diagnostics.issues, [](const LS::Issue& i) {
+    return i.code == IssueCode::TooMany && i.path == "/operations";
+  })};
+  const auto tagCount{std::ranges::count_if(fo.diagnostics.issues, [](const LS::Issue& i) {
+    return i.code == IssueCode::TooMany && i.path == "/operations/tag";
+  })};
+  EXPECT_EQ(opCount, 1);
+  EXPECT_EQ(tagCount, 0);
+}

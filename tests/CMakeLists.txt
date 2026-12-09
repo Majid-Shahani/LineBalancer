@@ -32,6 +32,9 @@ target_sources(tests
       src/engineTests.cpp
       src/statisticsTests.cpp
       src/runnerTests.cpp
+      src/differentialTests.cpp
+      src/contractTests.cpp
+      src/benchTests.cpp
       ${CMAKE_CURRENT_SOURCE_DIR}/../server/src/parser.cpp
       ${CMAKE_CURRENT_SOURCE_DIR}/../server/src/reportJson.cpp
 )

@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "graph_cycle",
+      "path": "/nodes/splitter/0"
+    }
+  ]
+}

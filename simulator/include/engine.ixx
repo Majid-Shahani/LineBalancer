@@ -21,6 +21,16 @@ enum class RunError : std::uint8_t {
   Cancelled, ///< the cancel flag was set
 };
 
+/// Timer implementation used by the instant loop (Specs §6.4, §6.8).
+enum class TimerVariant : std::uint8_t {
+  Auto,  ///< Array below `heapTimerThreshold`, Heap at or above it
+  Array, ///< Variant A: array minimum scan
+  Heap,  ///< Variant B: binary min-heap of (time, index) pairs
+};
+
+/// Node-count threshold above which `TimerVariant::Auto` selects the binary heap (Specs §6.8).
+inline constexpr std::uint16_t heapTimerThreshold{64};
+
 /// Cancellation and progress hooks of one replication.
 struct RunControl {
   const std::atomic<bool>* cancel{};  ///< read every 4096 instants, may be null
@@ -157,11 +167,13 @@ void reset(RunState& state, const Compiled& compiled, const RunConfig& run,
 /// @param[in,out] state a run state created for `compiled`
 /// @param[in] replication 0-based index
 /// @param[in] control cancellation and progress hooks
+/// @param[in] timerVariant timer implementation (results are byte-identical)
 /// @return the `RunResult`, or `Cancelled`
 /// @note reentrant; one thread uses a `RunState` at a time. A deadlock is a
 ///       result, not an error. @see Specs §6
 [[nodiscard]] std::expected<RunResult, RunError>
 runReplication(const Compiled& compiled, const RunConfig& run, RunState& state,
-               std::uint16_t replication, RunControl control = {});
+               std::uint16_t replication, RunControl control = {},
+               TimerVariant timerVariant = TimerVariant::Auto);
 
 } // namespace LS

@@ -231,6 +231,40 @@ TEST(compile, ReportsRoutingErrors) {
   sk["nodes"]["sink"][0]["needs"]["tags"] = json::array({"gold"});
   // Nothing upstream is useful any more; the first belt reports it.
   expectCompileIssue(sk, IssueCode::UnroutableState, "/nodes/belt/0");
+
+  // Only a consumed component enters an attach station: all arriving states are
+  // useful (no unroutable_state), yet no final product can reach the sink.
+  const json su{
+      {"version", 2},
+      {"items", {{{"id", "part"}, {"tags", {"bolted"}}}, {{"id", "bolt"}}, {{"id", "product"}}}},
+      {"operations",
+       {{"transform",
+         {{{"id", "finish"},
+           {"needs", {{"itemId", "part"}, {"tags", {"bolted"}}}},
+           {"output", "product"}}}},
+        {"tag", json::array()},
+        {"attach",
+         {{{"id", "bolt_op"},
+           {"needs", {{"itemId", "part"}}},
+           {"consumes", {{{"itemId", "bolt"}}}},
+           {"adds", {"bolted"}}}}}}},
+      {"nodes",
+       {{"source", {{{"id", "bolts"}, {"itemId", "bolt"}, {"output", "b1"}}}},
+        {"splitter", json::array()},
+        {"merger", json::array()},
+        {"station",
+         {{{"id", "s1"},
+           {"inputs", {"b1"}},
+           {"output", "b2"},
+           {"ops",
+            {{{"opId", "bolt_op"}, {"mean", 10}, {"sd", 0}},
+             {{"opId", "finish"}, {"mean", 10}, {"sd", 0}}}}}}},
+        {"sink", {{{"id", "out"}, {"inputs", {"b2"}}, {"needs", {{"itemId", "product"}}}}}},
+        {"belt",
+         {{{"id", "b1"}, {"from", "bolts"}, {"to", "s1"}, {"travelTime", 1}, {"capacity", 2}},
+          {{"id", "b2"}, {"from", "s1"}, {"to", "out"}, {"travelTime", 1}, {"capacity", 2}}}}}},
+      {"run", {{"seed", 1}, {"replications", 1}, {"horizon", 100}, {"warmup", 0}, {"confidence", 95}}}};
+  expectCompileIssue(su, IssueCode::SinkUnreachable, "/nodes/sink");
 }
 
 TEST(compile, ReportsWarmupTooLong) {
@@ -252,4 +286,301 @@ TEST(compile, EmitsWarnings) {
   EXPECT_EQ(r->warnings[0].code, LS::WarningCode::MeanShift);
   EXPECT_EQ(r->warnings[0].path, "/nodes/station/0/ops/0");
   EXPECT_EQ(r->warnings[1].code, LS::WarningCode::HighCvNormal);
+}
+
+TEST(compile, ReportsTooManyStates) {
+  // 13 sequential optional-tag stages produce 2^13 = 8192 > 4096 distinct states.
+  LS::Model m;
+  LS::ItemDecl it{"p", {}};
+  for (int i{}; i < 13; ++i) {
+    const std::string t{"t" + std::to_string(i)};
+    it.tags.push_back(t);
+    m.tags.push_back({"op" + std::to_string(i), {"p", {}}, {t}});
+  }
+  m.items.push_back(std::move(it));
+  m.sources.push_back({"src", "p", "b_in"});
+  std::string prevNode{"src"}, prevBelt{"b_in"};
+  for (int i{}; i < 13; ++i) {
+    const std::string sp{"sp" + std::to_string(i)};
+    const std::string st{"st" + std::to_string(i)};
+    const std::string mg{"mg" + std::to_string(i)};
+    const std::string bTag{"bt" + std::to_string(i)};
+    const std::string bPass{"bp" + std::to_string(i)};
+    const std::string bDone{"bd" + std::to_string(i)};
+    const std::string bOut{"bo" + std::to_string(i)};
+    m.belts.push_back({prevBelt, prevNode, sp, 1, 2});
+    m.splitters.push_back({sp, prevBelt, {bTag, bPass}, LS::OutputPolicy::RoundRobin});
+    m.belts.push_back({bTag, sp, st, 1, 2});
+    m.belts.push_back({bPass, sp, mg, 1, 2});
+    m.stations.push_back(
+        {st, {bTag}, bDone, LS::InputPolicy::FirstBlocked, {{"op" + std::to_string(i), 10, 0}}});
+    m.belts.push_back({bDone, st, mg, 1, 2});
+    m.mergers.push_back({mg, {bDone, bPass}, bOut, LS::InputPolicy::FirstBlocked});
+    prevNode = mg;
+    prevBelt = bOut;
+  }
+  m.belts.push_back({prevBelt, prevNode, "out", 1, 2});
+  m.sinks.push_back({"out", {prevBelt}, {"p", {}}});
+  m.run = {.seed = 1, .replications = 1, .horizon = 100, .warmup = 0, .confidence = 95};
+  const auto r{LS::compile(m)};
+  ASSERT_FALSE(r.has_value());
+  EXPECT_EQ(r.error().issues[0].code, IssueCode::TooManyStates);
+  EXPECT_EQ(r.error().issues[0].path, "/nodes");
+}
+
+TEST(compile, RecipeTypeMismatchDoesNotCascadeToUnsatisfiable) {
+  auto d{sample()};
+  // After paint (transform -> product), append drill (works on part, needs no tags)
+  // and bolt (works on part, needs tag 'drilled'). Neither should emit RecipeUnsatisfiable.
+  d["nodes"]["station"][2]["ops"].push_back(json{{"opId", "bolt"}, {"mean", 10}, {"sd", 0}});
+  const auto r{LS::compile(toModel(d))};
+  ASSERT_FALSE(r.has_value());
+  ASSERT_EQ(r.error().issues.size(), 1u);
+  EXPECT_EQ(r.error().issues[0].code, IssueCode::RecipeTypeMismatch);
+  EXPECT_EQ(r.error().issues[0].path, "/nodes/station/2/ops/3");
+}
+
+TEST(compile, MetaTestEveryIssueAndWarningCodeHasFaultInjector) {
+  // Specs §13.5: enumerate every public IssueCode and WarningCode via allIssueCodes() /
+  // allWarningCodes() and verify a fault injector triggers each code at its expected path.
+  struct Fault {
+    IssueCode code;
+    std::string path;
+    std::function<std::vector<LS::Issue>()> run;
+  };
+  auto parseIssues{[](const std::string& text) {
+    const auto r{Srv::parseRequest(text)};
+    EXPECT_FALSE(r.has_value());
+    return r ? std::vector<LS::Issue>{} : r.error().diagnostics.issues;
+  }};
+  auto compileJsonIssues{[&](const json& d) {
+    const auto r{LS::compile(toModel(d))};
+    EXPECT_FALSE(r.has_value());
+    return r ? std::vector<LS::Issue>{} : r.error().issues;
+  }};
+
+  std::vector<Fault> injectors{
+      {IssueCode::MalformedJson, "", [&] { return parseIssues("{bad"); }},
+      {IssueCode::UnsupportedVersion, "/version", [&] {
+         auto d{sample()}; d["version"] = 1; return parseIssues(d.dump());
+       }},
+      {IssueCode::UnknownKey, "/analysis", [&] {
+         auto d{sample()}; d["analysis"] = json::object(); return parseIssues(d.dump());
+       }},
+      {IssueCode::MissingKey, "/run/seed", [&] {
+         auto d{sample()}; d["run"].erase("seed"); return parseIssues(d.dump());
+       }},
+      {IssueCode::WrongType, "/nodes/belt/0/capacity", [&] {
+         auto d{sample()}; d["nodes"]["belt"][0]["capacity"] = 2.5; return parseIssues(d.dump());
+       }},
+      {IssueCode::OutOfRange, "/nodes/belt/0/capacity", [&] {
+         auto d{sample()}; d["nodes"]["belt"][0]["capacity"] = 65; return parseIssues(d.dump());
+       }},
+      {IssueCode::BadId, "/items/0/id", [&] {
+         auto d{sample()}; d["items"][0]["id"] = "9bad"; return parseIssues(d.dump());
+       }},
+      {IssueCode::BadEnum, "/run/confidence", [&] {
+         auto d{sample()}; d["run"]["confidence"] = 85; return parseIssues(d.dump());
+       }},
+      {IssueCode::TooFew, "/nodes/source", [&] {
+         auto d{sample()}; d["nodes"]["source"] = json::array(); return parseIssues(d.dump());
+       }},
+      {IssueCode::TooMany, "/nodes/station", [&] {
+         auto d{sample()};
+         for (int i{}; i < 512; ++i) d["nodes"]["station"].push_back(d["nodes"]["station"][0]);
+         return parseIssues(d.dump());
+       }},
+      {IssueCode::DuplicateEntry, "/items/1/tags/1", [&] {
+         auto d{sample()}; d["items"][1]["tags"] = json::array({"drilled", "drilled"});
+         return parseIssues(d.dump());
+       }},
+      {IssueCode::DuplicateId, "/nodes/belt/1/id", [&] {
+         auto d{sample()}; d["nodes"]["belt"][1]["id"] = "s1"; return compileJsonIssues(d);
+       }},
+      {IssueCode::UnknownReference, "/nodes/belt/0/from", [&] {
+         auto d{sample()}; d["nodes"]["belt"][0]["from"] = "nope"; return compileJsonIssues(d);
+       }},
+      {IssueCode::WrongKindReference, "/nodes/belt/0/to", [&] {
+         auto d{sample()}; d["nodes"]["belt"][0]["to"] = "src"; return compileJsonIssues(d);
+       }},
+      {IssueCode::BeltSelfLoop, "/nodes/belt/0", [&] {
+         auto d{sample()}; d["nodes"]["belt"][0]["from"] = "sp1"; d["nodes"]["belt"][0]["to"] = "sp1";
+         return compileJsonIssues(d);
+       }},
+      {IssueCode::BeltClaimedTwice, "/nodes/station/1/inputs/0", [&] {
+         auto d{sample()}; d["nodes"]["station"][1]["inputs"] = json::array({"b2"});
+         return compileJsonIssues(d);
+       }},
+      {IssueCode::BeltNotListedByProducer, "/nodes/belt/5/from", [&] {
+         auto d{sample()};
+         d["nodes"]["source"][1]["output"] = "b6x";
+         d["nodes"]["belt"].push_back({{"id", "b6x"}, {"from", "bolts"}, {"to", "s3"},
+                                       {"travelTime", 1}, {"capacity", 1}});
+         return compileJsonIssues(d);
+       }},
+      {IssueCode::BeltNotListedByConsumer, "/nodes/belt/7/to", [&] {
+         auto d{sample()};
+         d["nodes"]["source"][1]["output"] = "b6x";
+         d["nodes"]["belt"].push_back({{"id", "b6x"}, {"from", "bolts"}, {"to", "s3"},
+                                       {"travelTime", 1}, {"capacity", 1}});
+         return compileJsonIssues(d);
+       }},
+      {IssueCode::BeltEndpointMismatch, "/nodes/belt/3/from", [&] {
+         auto d{sample()}; d["nodes"]["belt"][3]["from"] = "s2"; return compileJsonIssues(d);
+       }},
+      {IssueCode::GraphCycle, "/nodes/splitter/0", [&] {
+         const json d{
+             {"version", 2},
+             {"items", {{{"id", "a"}}}},
+             {"operations", {{"transform", json::array()}, {"tag", json::array()}, {"attach", json::array()}}},
+             {"nodes",
+              {{"source", {{{"id", "src"}, {"itemId", "a"}, {"output", "b0"}}}},
+               {"splitter", {{{"id", "sp"}, {"input", "b2"}, {"outputs", {"b3", "b4"}}}}},
+               {"merger", {{{"id", "mg"}, {"inputs", {"b0", "b3"}}, {"output", "b2"}}}},
+               {"station", json::array()},
+               {"sink", {{{"id", "out"}, {"inputs", {"b4"}}, {"needs", {{"itemId", "a"}}}}}},
+               {"belt",
+                {{{"id", "b0"}, {"from", "src"}, {"to", "mg"}, {"travelTime", 1}, {"capacity", 1}},
+                 {{"id", "b2"}, {"from", "mg"}, {"to", "sp"}, {"travelTime", 1}, {"capacity", 1}},
+                 {{"id", "b3"}, {"from", "sp"}, {"to", "mg"}, {"travelTime", 1}, {"capacity", 1}},
+                 {{"id", "b4"}, {"from", "sp"}, {"to", "out"}, {"travelTime", 1}, {"capacity", 1}}}}}},
+             {"run", {{"seed", 1}, {"replications", 1}, {"horizon", 100}, {"warmup", 0}, {"confidence", 95}}}};
+         return compileJsonIssues(d);
+       }},
+      {IssueCode::UnknownItem, "/nodes/source/0/itemId", [&] {
+         auto d{sample()}; d["nodes"]["source"][0]["itemId"] = "ghost"; return compileJsonIssues(d);
+       }},
+      {IssueCode::UnknownTag, "/operations/tag/0/adds/0", [&] {
+         auto d{sample()}; d["operations"]["tag"][0]["adds"] = json::array({"shiny"});
+         return compileJsonIssues(d);
+       }},
+      {IssueCode::UnknownOperation, "/nodes/station/0/ops/0/opId", [&] {
+         auto d{sample()}; d["nodes"]["station"][0]["ops"][0]["opId"] = "weld";
+         return compileJsonIssues(d);
+       }},
+      {IssueCode::TransformSameType, "/operations/transform/0/output", [&] {
+         auto d{sample()}; d["operations"]["transform"][0]["output"] = "raw";
+         return compileJsonIssues(d);
+       }},
+      {IssueCode::SinkMismatch, "/nodes/sink/1/needs", [&] {
+         auto d{sample()};
+         d["nodes"]["source"].push_back({{"id", "src2"}, {"itemId", "part"}, {"output", "b9"}});
+         d["nodes"]["sink"].push_back({{"id", "out2"}, {"inputs", {"b9"}}, {"needs", {{"itemId", "part"}}}});
+         d["nodes"]["belt"].push_back({{"id", "b9"}, {"from", "src2"}, {"to", "out2"},
+                                       {"travelTime", 1}, {"capacity", 1}});
+         return compileJsonIssues(d);
+       }},
+      {IssueCode::RecipeTypeMismatch, "/nodes/station/2/ops/1", [&] {
+         auto d{sample()}; d["nodes"]["station"][2]["ops"][1]["opId"] = "cut";
+         return compileJsonIssues(d);
+       }},
+      {IssueCode::RecipeUnsatisfiable, "/nodes/station/2/ops/3", [&] {
+         auto d{sample()};
+         d["items"][3]["tags"] = json::array({"shiny"});
+         d["operations"]["tag"].push_back(
+             {{"id", "gloss"}, {"needs", {{"itemId", "product"}, {"tags", {"shiny"}}}}, {"adds", {"shiny"}}});
+         d["nodes"]["station"][2]["ops"].push_back({{"opId", "gloss"}, {"mean", 1}, {"sd", 0}});
+         return compileJsonIssues(d);
+       }},
+      {IssueCode::TooManySlots, "/nodes/station/2/ops", [&] {
+         auto d{sample()};
+         json att{{"id", "many"}, {"needs", {{"itemId", "part"}}}, {"consumes", json::array()}, {"adds", {"bolted"}}};
+         for (int i{}; i < 7; ++i) att["consumes"].push_back({{"itemId", "bolt"}});
+         d["operations"]["attach"].push_back(att);
+         d["nodes"]["station"][2]["ops"][2]["opId"] = "drill";
+         d["nodes"]["station"][2]["ops"].push_back({{"opId", "many"}, {"mean", 1}, {"sd", 0}});
+         return compileJsonIssues(d);
+       }},
+      {IssueCode::TooManyStates, "/nodes", [] {
+         LS::Model m;
+         LS::ItemDecl it{"p", {}};
+         for (int i{}; i < 13; ++i) {
+           const std::string t{"t" + std::to_string(i)};
+           it.tags.push_back(t);
+           m.tags.push_back({"op" + std::to_string(i), {"p", {}}, {t}});
+         }
+         m.items.push_back(std::move(it));
+         m.sources.push_back({"src", "p", "b_in"});
+         std::string prevNode{"src"}, prevBelt{"b_in"};
+         for (int i{}; i < 13; ++i) {
+           const std::string sp{"sp" + std::to_string(i)}, st{"st" + std::to_string(i)},
+               mg{"mg" + std::to_string(i)}, bT{"bt" + std::to_string(i)},
+               bP{"bp" + std::to_string(i)}, bD{"bd" + std::to_string(i)}, bO{"bo" + std::to_string(i)};
+           m.belts.push_back({prevBelt, prevNode, sp, 1, 2});
+           m.splitters.push_back({sp, prevBelt, {bT, bP}, LS::OutputPolicy::RoundRobin});
+           m.belts.push_back({bT, sp, st, 1, 2});
+           m.belts.push_back({bP, sp, mg, 1, 2});
+           m.stations.push_back({st, {bT}, bD, LS::InputPolicy::FirstBlocked, {{"op" + std::to_string(i), 10, 0}}});
+           m.belts.push_back({bD, st, mg, 1, 2});
+           m.mergers.push_back({mg, {bD, bP}, bO, LS::InputPolicy::FirstBlocked});
+           prevNode = mg; prevBelt = bO;
+         }
+         m.belts.push_back({prevBelt, prevNode, "out", 1, 2});
+         m.sinks.push_back({"out", {prevBelt}, {"p", {}}});
+         m.run = {.seed = 1, .replications = 1, .horizon = 100, .warmup = 0, .confidence = 95};
+         const auto r{LS::compile(m)};
+         return r ? std::vector<LS::Issue>{} : r.error().issues;
+       }},
+      {IssueCode::UnroutableState, "/nodes/belt/5", [&] {
+         auto d{sample()};
+         d["nodes"]["station"][0]["inputs"] = json::array({"b2", "b6"});
+         d["nodes"]["station"][2]["inputs"] = json::array({"b4", "b5"});
+         d["nodes"]["belt"][5]["to"] = "s1";
+         return compileJsonIssues(d);
+       }},
+      {IssueCode::SlotUnsatisfiable, "/nodes/station/2/inputs", [&] {
+         auto d{sample()};
+         d["nodes"]["station"][2]["inputs"] = json::array({"b4", "b5"});
+         d["nodes"]["sink"][0]["inputs"] = json::array({"b7", "b6"});
+         d["nodes"]["belt"][5]["to"] = "out";
+         return compileJsonIssues(d);
+       }},
+      {IssueCode::SinkUnreachable, "/nodes/sink", [&] {
+         const json su{
+             {"version", 2},
+             {"items", {{{"id", "part"}, {"tags", {"bolted"}}}, {{"id", "bolt"}}, {{"id", "product"}}}},
+             {"operations",
+              {{"transform", {{{"id", "finish"}, {"needs", {{"itemId", "part"}, {"tags", {"bolted"}}}}, {"output", "product"}}}},
+               {"tag", json::array()},
+               {"attach", {{{"id", "bolt_op"}, {"needs", {{"itemId", "part"}}}, {"consumes", {{{"itemId", "bolt"}}}}, {"adds", {"bolted"}}}}}}},
+             {"nodes",
+              {{"source", {{{"id", "bolts"}, {"itemId", "bolt"}, {"output", "b1"}}}},
+               {"splitter", json::array()},
+               {"merger", json::array()},
+               {"station", {{{"id", "s1"}, {"inputs", {"b1"}}, {"output", "b2"}, {"ops", {{{"opId", "bolt_op"}, {"mean", 10}, {"sd", 0}}, {{"opId", "finish"}, {"mean", 10}, {"sd", 0}}}}}}},
+               {"sink", {{{"id", "out"}, {"inputs", {"b2"}}, {"needs", {{"itemId", "product"}}}}}},
+               {"belt", {{{"id", "b1"}, {"from", "bolts"}, {"to", "s1"}, {"travelTime", 1}, {"capacity", 2}},
+                         {{"id", "b2"}, {"from", "s1"}, {"to", "out"}, {"travelTime", 1}, {"capacity", 2}}}}}},
+             {"run", {{"seed", 1}, {"replications", 1}, {"horizon", 100}, {"warmup", 0}, {"confidence", 95}}}};
+         return compileJsonIssues(su);
+       }},
+      {IssueCode::WarmupTooLong, "/run/warmup", [&] {
+         auto d{sample()}; d["run"]["horizon"] = 1000; d["run"]["warmup"] = 501;
+         return compileJsonIssues(d);
+       }},
+  };
+
+  std::set<IssueCode> covered;
+  for (const auto& f : injectors) {
+    covered.insert(f.code);
+    const auto issues{f.run()};
+    const bool hit{std::ranges::any_of(issues, [&](const LS::Issue& i) {
+      return i.code == f.code && i.path == f.path;
+    })};
+    EXPECT_TRUE(hit) << "injector failed for " << LS::codeName(f.code) << " at " << f.path;
+  }
+  for (const auto code : LS::allIssueCodes())
+    EXPECT_TRUE(covered.contains(code)) << "missing fault injector for " << LS::codeName(code);
+
+  // Warning codes meta-check.
+  auto dw{sample()};
+  dw["nodes"]["station"][0]["ops"][0]["mean"] = 100;
+  dw["nodes"]["station"][0]["ops"][0]["sd"] = 100;
+  const auto rw{LS::compile(toModel(dw))};
+  ASSERT_TRUE(rw.has_value());
+  std::set<LS::WarningCode> coveredW;
+  for (const auto& wn : rw->warnings)
+    coveredW.insert(wn.code);
+  for (const auto code : LS::allWarningCodes())
+    EXPECT_TRUE(coveredW.contains(code)) << "missing warning trigger for " << LS::codeName(code);
 }

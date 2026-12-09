@@ -1,0 +1,955 @@
+{
+  "version": 2,
+  "items": [
+    {
+      "id": "p",
+      "tags": [
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7",
+        "t8",
+        "t9",
+        "t10",
+        "t11",
+        "t12"
+      ]
+    }
+  ],
+  "operations": {
+    "transform": [],
+    "tag": [
+      {
+        "id": "op0",
+        "needs": {
+          "itemId": "p"
+        },
+        "adds": [
+          "t0"
+        ]
+      },
+      {
+        "id": "op1",
+        "needs": {
+          "itemId": "p"
+        },
+        "adds": [
+          "t1"
+        ]
+      },
+      {
+        "id": "op2",
+        "needs": {
+          "itemId": "p"
+        },
+        "adds": [
+          "t2"
+        ]
+      },
+      {
+        "id": "op3",
+        "needs": {
+          "itemId": "p"
+        },
+        "adds": [
+          "t3"
+        ]
+      },
+      {
+        "id": "op4",
+        "needs": {
+          "itemId": "p"
+        },
+        "adds": [
+          "t4"
+        ]
+      },
+      {
+        "id": "op5",
+        "needs": {
+          "itemId": "p"
+        },
+        "adds": [
+          "t5"
+        ]
+      },
+      {
+        "id": "op6",
+        "needs": {
+          "itemId": "p"
+        },
+        "adds": [
+          "t6"
+        ]
+      },
+      {
+        "id": "op7",
+        "needs": {
+          "itemId": "p"
+        },
+        "adds": [
+          "t7"
+        ]
+      },
+      {
+        "id": "op8",
+        "needs": {
+          "itemId": "p"
+        },
+        "adds": [
+          "t8"
+        ]
+      },
+      {
+        "id": "op9",
+        "needs": {
+          "itemId": "p"
+        },
+        "adds": [
+          "t9"
+        ]
+      },
+      {
+        "id": "op10",
+        "needs": {
+          "itemId": "p"
+        },
+        "adds": [
+          "t10"
+        ]
+      },
+      {
+        "id": "op11",
+        "needs": {
+          "itemId": "p"
+        },
+        "adds": [
+          "t11"
+        ]
+      },
+      {
+        "id": "op12",
+        "needs": {
+          "itemId": "p"
+        },
+        "adds": [
+          "t12"
+        ]
+      }
+    ],
+    "attach": []
+  },
+  "nodes": {
+    "source": [
+      {
+        "id": "src",
+        "itemId": "p",
+        "output": "b_in"
+      }
+    ],
+    "splitter": [
+      {
+        "id": "sp0",
+        "input": "b_in",
+        "outputs": [
+          "bt0",
+          "bp0"
+        ],
+        "outputPolicy": "roundRobin"
+      },
+      {
+        "id": "sp1",
+        "input": "bo0",
+        "outputs": [
+          "bt1",
+          "bp1"
+        ],
+        "outputPolicy": "roundRobin"
+      },
+      {
+        "id": "sp2",
+        "input": "bo1",
+        "outputs": [
+          "bt2",
+          "bp2"
+        ],
+        "outputPolicy": "roundRobin"
+      },
+      {
+        "id": "sp3",
+        "input": "bo2",
+        "outputs": [
+          "bt3",
+          "bp3"
+        ],
+        "outputPolicy": "roundRobin"
+      },
+      {
+        "id": "sp4",
+        "input": "bo3",
+        "outputs": [
+          "bt4",
+          "bp4"
+        ],
+        "outputPolicy": "roundRobin"
+      },
+      {
+        "id": "sp5",
+        "input": "bo4",
+        "outputs": [
+          "bt5",
+          "bp5"
+        ],
+        "outputPolicy": "roundRobin"
+      },
+      {
+        "id": "sp6",
+        "input": "bo5",
+        "outputs": [
+          "bt6",
+          "bp6"
+        ],
+        "outputPolicy": "roundRobin"
+      },
+      {
+        "id": "sp7",
+        "input": "bo6",
+        "outputs": [
+          "bt7",
+          "bp7"
+        ],
+        "outputPolicy": "roundRobin"
+      },
+      {
+        "id": "sp8",
+        "input": "bo7",
+        "outputs": [
+          "bt8",
+          "bp8"
+        ],
+        "outputPolicy": "roundRobin"
+      },
+      {
+        "id": "sp9",
+        "input": "bo8",
+        "outputs": [
+          "bt9",
+          "bp9"
+        ],
+        "outputPolicy": "roundRobin"
+      },
+      {
+        "id": "sp10",
+        "input": "bo9",
+        "outputs": [
+          "bt10",
+          "bp10"
+        ],
+        "outputPolicy": "roundRobin"
+      },
+      {
+        "id": "sp11",
+        "input": "bo10",
+        "outputs": [
+          "bt11",
+          "bp11"
+        ],
+        "outputPolicy": "roundRobin"
+      },
+      {
+        "id": "sp12",
+        "input": "bo11",
+        "outputs": [
+          "bt12",
+          "bp12"
+        ],
+        "outputPolicy": "roundRobin"
+      }
+    ],
+    "merger": [
+      {
+        "id": "mg0",
+        "inputs": [
+          "bd0",
+          "bp0"
+        ],
+        "output": "bo0"
+      },
+      {
+        "id": "mg1",
+        "inputs": [
+          "bd1",
+          "bp1"
+        ],
+        "output": "bo1"
+      },
+      {
+        "id": "mg2",
+        "inputs": [
+          "bd2",
+          "bp2"
+        ],
+        "output": "bo2"
+      },
+      {
+        "id": "mg3",
+        "inputs": [
+          "bd3",
+          "bp3"
+        ],
+        "output": "bo3"
+      },
+      {
+        "id": "mg4",
+        "inputs": [
+          "bd4",
+          "bp4"
+        ],
+        "output": "bo4"
+      },
+      {
+        "id": "mg5",
+        "inputs": [
+          "bd5",
+          "bp5"
+        ],
+        "output": "bo5"
+      },
+      {
+        "id": "mg6",
+        "inputs": [
+          "bd6",
+          "bp6"
+        ],
+        "output": "bo6"
+      },
+      {
+        "id": "mg7",
+        "inputs": [
+          "bd7",
+          "bp7"
+        ],
+        "output": "bo7"
+      },
+      {
+        "id": "mg8",
+        "inputs": [
+          "bd8",
+          "bp8"
+        ],
+        "output": "bo8"
+      },
+      {
+        "id": "mg9",
+        "inputs": [
+          "bd9",
+          "bp9"
+        ],
+        "output": "bo9"
+      },
+      {
+        "id": "mg10",
+        "inputs": [
+          "bd10",
+          "bp10"
+        ],
+        "output": "bo10"
+      },
+      {
+        "id": "mg11",
+        "inputs": [
+          "bd11",
+          "bp11"
+        ],
+        "output": "bo11"
+      },
+      {
+        "id": "mg12",
+        "inputs": [
+          "bd12",
+          "bp12"
+        ],
+        "output": "bo12"
+      }
+    ],
+    "station": [
+      {
+        "id": "st0",
+        "inputs": [
+          "bt0"
+        ],
+        "output": "bd0",
+        "ops": [
+          {
+            "opId": "op0",
+            "mean": 10,
+            "sd": 0
+          }
+        ]
+      },
+      {
+        "id": "st1",
+        "inputs": [
+          "bt1"
+        ],
+        "output": "bd1",
+        "ops": [
+          {
+            "opId": "op1",
+            "mean": 10,
+            "sd": 0
+          }
+        ]
+      },
+      {
+        "id": "st2",
+        "inputs": [
+          "bt2"
+        ],
+        "output": "bd2",
+        "ops": [
+          {
+            "opId": "op2",
+            "mean": 10,
+            "sd": 0
+          }
+        ]
+      },
+      {
+        "id": "st3",
+        "inputs": [
+          "bt3"
+        ],
+        "output": "bd3",
+        "ops": [
+          {
+            "opId": "op3",
+            "mean": 10,
+            "sd": 0
+          }
+        ]
+      },
+      {
+        "id": "st4",
+        "inputs": [
+          "bt4"
+        ],
+        "output": "bd4",
+        "ops": [
+          {
+            "opId": "op4",
+            "mean": 10,
+            "sd": 0
+          }
+        ]
+      },
+      {
+        "id": "st5",
+        "inputs": [
+          "bt5"
+        ],
+        "output": "bd5",
+        "ops": [
+          {
+            "opId": "op5",
+            "mean": 10,
+            "sd": 0
+          }
+        ]
+      },
+      {
+        "id": "st6",
+        "inputs": [
+          "bt6"
+        ],
+        "output": "bd6",
+        "ops": [
+          {
+            "opId": "op6",
+            "mean": 10,
+            "sd": 0
+          }
+        ]
+      },
+      {
+        "id": "st7",
+        "inputs": [
+          "bt7"
+        ],
+        "output": "bd7",
+        "ops": [
+          {
+            "opId": "op7",
+            "mean": 10,
+            "sd": 0
+          }
+        ]
+      },
+      {
+        "id": "st8",
+        "inputs": [
+          "bt8"
+        ],
+        "output": "bd8",
+        "ops": [
+          {
+            "opId": "op8",
+            "mean": 10,
+            "sd": 0
+          }
+        ]
+      },
+      {
+        "id": "st9",
+        "inputs": [
+          "bt9"
+        ],
+        "output": "bd9",
+        "ops": [
+          {
+            "opId": "op9",
+            "mean": 10,
+            "sd": 0
+          }
+        ]
+      },
+      {
+        "id": "st10",
+        "inputs": [
+          "bt10"
+        ],
+        "output": "bd10",
+        "ops": [
+          {
+            "opId": "op10",
+            "mean": 10,
+            "sd": 0
+          }
+        ]
+      },
+      {
+        "id": "st11",
+        "inputs": [
+          "bt11"
+        ],
+        "output": "bd11",
+        "ops": [
+          {
+            "opId": "op11",
+            "mean": 10,
+            "sd": 0
+          }
+        ]
+      },
+      {
+        "id": "st12",
+        "inputs": [
+          "bt12"
+        ],
+        "output": "bd12",
+        "ops": [
+          {
+            "opId": "op12",
+            "mean": 10,
+            "sd": 0
+          }
+        ]
+      }
+    ],
+    "sink": [
+      {
+        "id": "out",
+        "inputs": [
+          "bo12"
+        ],
+        "needs": {
+          "itemId": "p"
+        }
+      }
+    ],
+    "belt": [
+      {
+        "id": "b_in",
+        "from": "src",
+        "to": "sp0",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bt0",
+        "from": "sp0",
+        "to": "st0",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bp0",
+        "from": "sp0",
+        "to": "mg0",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bd0",
+        "from": "st0",
+        "to": "mg0",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bo0",
+        "from": "mg0",
+        "to": "sp1",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bt1",
+        "from": "sp1",
+        "to": "st1",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bp1",
+        "from": "sp1",
+        "to": "mg1",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bd1",
+        "from": "st1",
+        "to": "mg1",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bo1",
+        "from": "mg1",
+        "to": "sp2",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bt2",
+        "from": "sp2",
+        "to": "st2",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bp2",
+        "from": "sp2",
+        "to": "mg2",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bd2",
+        "from": "st2",
+        "to": "mg2",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bo2",
+        "from": "mg2",
+        "to": "sp3",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bt3",
+        "from": "sp3",
+        "to": "st3",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bp3",
+        "from": "sp3",
+        "to": "mg3",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bd3",
+        "from": "st3",
+        "to": "mg3",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bo3",
+        "from": "mg3",
+        "to": "sp4",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bt4",
+        "from": "sp4",
+        "to": "st4",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bp4",
+        "from": "sp4",
+        "to": "mg4",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bd4",
+        "from": "st4",
+        "to": "mg4",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bo4",
+        "from": "mg4",
+        "to": "sp5",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bt5",
+        "from": "sp5",
+        "to": "st5",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bp5",
+        "from": "sp5",
+        "to": "mg5",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bd5",
+        "from": "st5",
+        "to": "mg5",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bo5",
+        "from": "mg5",
+        "to": "sp6",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bt6",
+        "from": "sp6",
+        "to": "st6",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bp6",
+        "from": "sp6",
+        "to": "mg6",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bd6",
+        "from": "st6",
+        "to": "mg6",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bo6",
+        "from": "mg6",
+        "to": "sp7",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bt7",
+        "from": "sp7",
+        "to": "st7",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bp7",
+        "from": "sp7",
+        "to": "mg7",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bd7",
+        "from": "st7",
+        "to": "mg7",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bo7",
+        "from": "mg7",
+        "to": "sp8",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bt8",
+        "from": "sp8",
+        "to": "st8",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bp8",
+        "from": "sp8",
+        "to": "mg8",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bd8",
+        "from": "st8",
+        "to": "mg8",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bo8",
+        "from": "mg8",
+        "to": "sp9",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bt9",
+        "from": "sp9",
+        "to": "st9",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bp9",
+        "from": "sp9",
+        "to": "mg9",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bd9",
+        "from": "st9",
+        "to": "mg9",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bo9",
+        "from": "mg9",
+        "to": "sp10",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bt10",
+        "from": "sp10",
+        "to": "st10",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bp10",
+        "from": "sp10",
+        "to": "mg10",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bd10",
+        "from": "st10",
+        "to": "mg10",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bo10",
+        "from": "mg10",
+        "to": "sp11",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bt11",
+        "from": "sp11",
+        "to": "st11",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bp11",
+        "from": "sp11",
+        "to": "mg11",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bd11",
+        "from": "st11",
+        "to": "mg11",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bo11",
+        "from": "mg11",
+        "to": "sp12",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bt12",
+        "from": "sp12",
+        "to": "st12",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bp12",
+        "from": "sp12",
+        "to": "mg12",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bd12",
+        "from": "st12",
+        "to": "mg12",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "bo12",
+        "from": "mg12",
+        "to": "out",
+        "travelTime": 1,
+        "capacity": 2
+      }
+    ]
+  },
+  "run": {
+    "seed": 1,
+    "replications": 1,
+    "horizon": 100,
+    "warmup": 0,
+    "confidence": 95
+  }
+}

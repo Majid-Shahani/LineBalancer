@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "too_many_states",
+      "path": "/nodes"
+    }
+  ]
+}

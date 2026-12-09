@@ -220,9 +220,11 @@ Report buildReport(const Aggregate& a, const Diagnosis& dg, const Compiled& k,
     if (f.subject.index != noIndex)
       row.subject = kid(f.subject);
     for (const Evidence& ev : f.evidence) {
-      EvidenceRow er{ev.name, ev.value, {}, !ev.list.empty()};
+      EvidenceRow er{ev.name, ev.value, {}, {}, !ev.list.empty(), !ev.metrics.empty()};
       for (const auto& [ref, value] : ev.list)
         er.list.emplace_back(n.id(ref), value);
+      for (const auto& [ref, stat] : ev.metrics)
+        er.metrics.emplace_back(kid(ref), stat);
       row.evidence.push_back(std::move(er));
     }
     for (Ref r : f.trace)

@@ -223,7 +223,6 @@ private:
   const Compiled* compiled_;
   Aggregate agg_;
   std::vector<Welford> acc_;
-  Welford finished_;
 };
 
 } // namespace LS

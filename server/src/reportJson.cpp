@@ -102,6 +102,15 @@ oj diagnosisJson(const LS::DiagnosisBlock& d) {
       fo["slot"] = *f.slot;
     oj ev = oj::object();
     for (const auto& e : f.evidence) {
+      if (e.isMetricList) {
+        oj list = oj::array();
+        for (const auto& [comp, stat] : e.metrics)
+          list.push_back({{"kind", std::string{comp.kind}},
+                          {"id", comp.id},
+                          {"value", metric(stat)}});
+        ev[e.name] = std::move(list);
+        continue;
+      }
       if (!e.isList) {
         ev[e.name] = r6(e.value);
         continue;

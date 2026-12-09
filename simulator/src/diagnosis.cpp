@@ -142,7 +142,7 @@ std::vector<Ref> traceUp(const View& v, u16 s, u8 slot) {
   return t;
 }
 
-Evidence num(std::string name, double value) { return {std::move(name), value, {}}; }
+Evidence num(std::string name, double value) { return {std::move(name), value, {}, {}}; }
 
 } // namespace
 
@@ -184,48 +184,49 @@ Diagnosis diagnose(const Aggregate& a, const Compiled& k, const Names& names) {
     return std::isnan(m) ? 0.0 : m;
   }};
 
-  // §11.3 step 1: order every station and belt.
-  std::vector<std::size_t> order(K);
-  std::iota(order.begin(), order.end(), std::size_t{});
+  // §11.3 step 1 & 3: order components with activeShare >= thetaMin;
+  // components below thetaMin are never the constraint and are left out.
+  std::vector<std::size_t> order;
+  order.reserve(K);
+  for (std::size_t i{}; i < K; ++i)
+    if (shareOf(i) >= thetaMin)
+      order.push_back(i);
   std::ranges::sort(order, [&](std::size_t x, std::size_t y) {
     return rankedBefore(v, refOf(x), meanOf(x), refOf(y), meanOf(y));
   });
-  if (K == 0)
-    return d;
-  const std::size_t top{order.front()};
-  d.top = refOf(top);
-
-  // Step 2: paired differences over the used replications.
   std::vector<char> joint(K, 0);
-  joint[top] = 1;
-  for (std::size_t c{}; c < K; ++c) {
-    if (c == top)
-      continue;
-    if (a.nUsed < 2) {
-      joint[c] = meanOf(c) == meanOf(top);
-      continue;
-    }
-    Welford w;
-    for (std::size_t r{}; r < a.replications; ++r) {
-      const double at{a.ranking[r * K + top]};
-      const double ac{a.ranking[r * K + c]};
-      if (!std::isnan(at) && !std::isnan(ac))
-        w.add(at - ac);
-    }
-    if (w.count < 2) {
-      joint[c] = w.mean == 0.0;
-      continue;
-    }
-    const double half{tValue(w.count - 1, a.run.confidenceIndex) * w.sd() /
-                      std::sqrt(static_cast<double>(w.count))};
-    joint[c] = w.mean - half <= 0.0;
-  }
   std::vector<u32> rankOf(K, 0);
-  for (std::size_t i : order) {
-    if (joint[i])
-      d.joint.push_back(refOf(i));
-    // Step 3: the listed ranking.
-    if (shareOf(i) >= thetaMin) {
+  if (!order.empty()) {
+    const std::size_t top{order.front()};
+    d.top = refOf(top);
+
+    // Step 2: paired differences over the used replications (eligible components only).
+    joint[top] = 1;
+    for (std::size_t c : order) {
+      if (c == top)
+        continue;
+      if (a.nUsed < 2) {
+        joint[c] = meanOf(c) == meanOf(top);
+        continue;
+      }
+      Welford w;
+      for (std::size_t r{}; r < a.replications; ++r) {
+        const double at{a.ranking[r * K + top]};
+        const double ac{a.ranking[r * K + c]};
+        if (!std::isnan(at) && !std::isnan(ac))
+          w.add(at - ac);
+      }
+      if (w.count < 2) {
+        joint[c] = w.mean == 0.0;
+        continue;
+      }
+      const double half{tValue(w.count - 1, a.run.confidenceIndex) * w.sd() /
+                        std::sqrt(static_cast<double>(w.count))};
+      joint[c] = w.mean - half <= 0.0;
+    }
+    for (std::size_t i : order) {
+      if (joint[i])
+        d.joint.push_back(refOf(i));
       RankEntry e{refOf(i), static_cast<u32>(d.ranking.size() + 1), metricOf(i), shareOf(i),
                   joint[i] != 0};
       rankOf[i] = e.rank;
@@ -281,8 +282,8 @@ Diagnosis diagnose(const Aggregate& a, const Compiled& k, const Names& names) {
     F.push_back(std::move(f));
   }
   for (u16 e{}; e < k.nSplitters; ++e) { // UnevenParallel
-    Evidence util{"utilization", 0, {}};
-    Evidence share{"share", 0, {}};
+    Evidence util{"utilization", 0, {}, {}};
+    Evidence share{"share", 0, {}, {}};
     double lo{2}, hi{-1};
     for (u8 j{}; j < k.spOutCount[e]; ++j) {
       const u16 ob{k.spOutBelts[k.spOutFirst[e] + j]};
@@ -314,8 +315,8 @@ Diagnosis diagnose(const Aggregate& a, const Compiled& k, const Names& names) {
           hit |= y != x && v.bt(y, BeltMetric::Full) >= thetaFull;
     if (!hit)
       return;
-    Evidence share{"share", 0, {}};
-    Evidence full{"full", 0, {}};
+    Evidence share{"share", 0, {}, {}};
+    Evidence full{"full", 0, {}, {}};
     for (u16 b : belts) {
       share.list.emplace_back(Ref{beltKind, b}, v.bt(b, BeltMetric::Flow) / total);
       full.list.emplace_back(Ref{beltKind, b}, v.bt(b, BeltMetric::Full));
@@ -331,11 +332,11 @@ Diagnosis diagnose(const Aggregate& a, const Compiled& k, const Names& names) {
   for (u16 e{}; e < k.nStations; ++e)
     for (u8 s{}; s < k.stSlotCount[e]; ++s)
       unfair(v.candidates(e, s), {stationKind, e}, s);
-  if (d.joint.size() >= 2) { // ShiftingBottleneck
-    Evidence members{"activePeriodTicks", 0, {}};
+  if (d.joint.size() >= 2) { // ShiftingBottleneck (Specs §11.5: members with metric objects)
+    Evidence members{"members", 0, {}, {}};
     for (std::size_t i : order)
       if (joint[i])
-        members.list.emplace_back(refOf(i), meanOf(i));
+        members.metrics.emplace_back(refOf(i), metricOf(i));
     F.push_back({FindingCode::ShiftingBottleneck, {0, noIndex}, std::nullopt,
                  {std::move(members)}, {}, std::nullopt});
   }

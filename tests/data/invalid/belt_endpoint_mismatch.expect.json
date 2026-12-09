@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "belt_endpoint_mismatch",
+      "path": "/nodes/belt/3/from"
+    }
+  ]
+}

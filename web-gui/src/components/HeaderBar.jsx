@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useLine } from '../context/LineContext.js';
 import { PRESETS } from '../schema/presets.js';
+import { SCHEMA_VERSION } from '../schema/limits.js';
 import { serializeModel } from '../utils/serializer.js';
 
 const STAGES = [
@@ -14,7 +15,7 @@ const STAGES = [
   },
   {
     id: 'run',
-    label: 'Run & REST API',
+    label: 'Run & Report',
   },
 ];
 
@@ -22,6 +23,7 @@ export default function HeaderBar() {
   const {
     model,
     setModel,
+    setModelRaw,
     validation,
     activeStage,
     setActiveStage,
@@ -53,7 +55,7 @@ export default function HeaderBar() {
     reader.onload = (evt) => {
       try {
         const parsed = JSON.parse(String(evt.target?.result || '{}'));
-        setModel(parsed);
+        setModelRaw(parsed);
       } catch (err) {
         alert(`Failed to parse JSON file: ${err.message}`);
       }
@@ -68,12 +70,13 @@ export default function HeaderBar() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'line-model.v1.json';
+    a.download = 'line-model.v2.json';
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  const versionMatchesAndValid = model.version === 1 && validation.isValid;
+  const versionMatchesAndValid =
+    model?.version === SCHEMA_VERSION && validation.isValid;
 
   return (
     <div className="wb-top-chrome">
@@ -112,7 +115,7 @@ export default function HeaderBar() {
             type="button"
             className="wb-btn wb-btn-secondary"
             onClick={handleImportClick}
-            title="Import JSON v1 file"
+            title="Import JSON v2 file"
           >
             Import
           </button>
@@ -121,7 +124,7 @@ export default function HeaderBar() {
             type="button"
             className="wb-btn wb-btn-secondary"
             onClick={handleExportJson}
-            title="Export normalized JSON v1 file"
+            title="Export normalized JSON v2 file"
           >
             Export
           </button>
@@ -137,7 +140,7 @@ export default function HeaderBar() {
             }}
             title={
               versionMatchesAndValid
-                ? 'JSON V1 Valid — Click to open JSON & Schema'
+                ? 'JSON v2 Valid — Click to open JSON & Schema'
                 : 'Validation / Version Mismatch — Click to inspect'
             }
           >

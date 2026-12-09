@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "bad_enum",
+      "path": "/run/confidence"
+    }
+  ]
+}

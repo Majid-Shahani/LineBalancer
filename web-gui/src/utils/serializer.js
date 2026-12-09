@@ -1,3 +1,5 @@
+import { SCHEMA_VERSION } from '../schema/limits.js';
+
 /**
  * Normalizes an item requirement ({ itemId, tags? }) by omitting `tags` when empty.
  */
@@ -19,12 +21,24 @@ export function normalizeRequirement(req) {
   };
 }
 
+function normalizeStationOp(entry) {
+  const out = {
+    opId: String(entry?.opId || '').trim(),
+    mean: Number(entry?.mean),
+    sd: Number(entry?.sd),
+  };
+  if (entry?.dist !== undefined && entry.dist !== '') {
+    out.dist = entry.dist;
+  }
+  return out;
+}
+
 /**
- * Normalizes the entire LineBalancer JSON v1 document so that:
- * - Empty `tags` arrays are omitted everywhere (`items`, `needs`, `consumes`)
- * - Station nodes keep either `ops` or `candidates` (never both)
- * - Optional policy fields are preserved when explicitly set
- * - Canonical top-level key order is maintained
+ * Normalizes a LineBalancer JSON v2 document (Spec Rev 3, §3.5):
+ * - Omits empty `tags` arrays and empty optional `transform[].consumes`
+ * - Preserves `nodes.merger`, optional policies, and per-op `dist`
+ * - Omits dropped v1 fields (`analysis`, `candidates`, `warmupPct`)
+ * - Preserves opaque `ui` object when present
  */
 export function normalizeModel(raw) {
   const doc = raw && typeof raw === 'object' ? raw : {};
@@ -45,11 +59,17 @@ export function normalizeModel(raw) {
   const opsRaw = doc.operations || {};
   const operations = {
     transform: Array.isArray(opsRaw.transform)
-      ? opsRaw.transform.map((op) => ({
-          id: String(op.id || '').trim(),
-          needs: normalizeRequirement(op.needs),
-          output: String(op.output || '').trim(),
-        }))
+      ? opsRaw.transform.map((op) => {
+          const entry = {
+            id: String(op.id || '').trim(),
+            needs: normalizeRequirement(op.needs),
+            output: String(op.output || '').trim(),
+          };
+          if (Array.isArray(op.consumes) && op.consumes.length > 0) {
+            entry.consumes = op.consumes.map(normalizeRequirement);
+          }
+          return entry;
+        })
       : [],
     tag: Array.isArray(opsRaw.tag)
       ? opsRaw.tag.map((op) => ({
@@ -100,6 +120,19 @@ export function normalizeModel(raw) {
           return entry;
         })
       : [],
+    merger: Array.isArray(nodesRaw.merger)
+      ? nodesRaw.merger.map((mg) => {
+          const entry = {
+            id: String(mg.id || '').trim(),
+            inputs: Array.isArray(mg.inputs) ? [...mg.inputs] : [],
+            output: String(mg.output || '').trim(),
+          };
+          if (mg.inputPolicy) {
+            entry.inputPolicy = mg.inputPolicy;
+          }
+          return entry;
+        })
+      : [],
     station: Array.isArray(nodesRaw.station)
       ? nodesRaw.station.map((st) => {
           const entry = {
@@ -110,19 +143,9 @@ export function normalizeModel(raw) {
           if (st.inputPolicy) {
             entry.inputPolicy = st.inputPolicy;
           }
-          if (Array.isArray(st.candidates) && !Array.isArray(st.ops)) {
-            entry.candidates = st.candidates.map((c) => ({
-              opId: String(c.opId || '').trim(),
-              mean: Number(c.mean),
-              sd: Number(c.sd),
-            }));
-          } else {
-            entry.ops = (Array.isArray(st.ops) ? st.ops : []).map((o) => ({
-              opId: String(o.opId || '').trim(),
-              mean: Number(o.mean),
-              sd: Number(o.sd),
-            }));
-          }
+          entry.ops = (Array.isArray(st.ops) ? st.ops : []).map(
+            normalizeStationOp
+          );
           return entry;
         })
       : [],
@@ -148,30 +171,26 @@ export function normalizeModel(raw) {
   const run = {
     seed: Number(runRaw.seed ?? 42),
     replications: Number(runRaw.replications ?? 20),
-    horizon: Number(runRaw.horizon ?? 31536000),
-    warmupPct: Number(runRaw.warmupPct ?? 2),
-    confidence: Number(runRaw.confidence ?? 0.95),
+    horizon: Number(runRaw.horizon ?? 3153600000),
+    warmup: Number(runRaw.warmup ?? 63072000),
+    confidence: Number(runRaw.confidence ?? 95),
   };
 
-  const analysis = {
-    probes: Boolean(doc.analysis?.probes ?? true),
-  };
-
-  const ui = {
-    layout: doc.ui?.layout ? { ...doc.ui.layout } : {},
-  };
-
-  return {
-    version: doc.version !== undefined ? doc.version : 1,
+  const result = {
+    version: doc.version !== undefined ? doc.version : SCHEMA_VERSION,
     items,
     operations,
     nodes,
     run,
-    analysis,
-    ui,
   };
+
+  if (doc.ui && typeof doc.ui === 'object' && !Array.isArray(doc.ui)) {
+    result.ui = structuredClone(doc.ui);
+  }
+
+  return result;
 }
 
-export function serializeModel(model) {
-  return JSON.stringify(normalizeModel(model), null, 2);
+export function serializeModel(model, { normalize = true } = {}) {
+  return JSON.stringify(normalize ? normalizeModel(model) : model, null, 2);
 }

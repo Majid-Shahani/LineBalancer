@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "unroutable_state",
+      "path": "/nodes/belt/5"
+    }
+  ]
+}

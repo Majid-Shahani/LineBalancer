@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "bad_id",
+      "path": "/items/0/id"
+    }
+  ]
+}

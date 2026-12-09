@@ -198,22 +198,24 @@ std::uint16_t mserTruncation(std::span<const double> y) noexcept {
   const std::size_t n{y.size()};
   if (n < 2)
     return 0;
-  // Suffix sums for O(n).
-  std::vector<double> s1(n + 1, 0.0), s2(n + 1, 0.0);
-  for (std::size_t j{n}; j-- > 0;) {
-    s1[j] = s1[j + 1] + y[j];
-    s2[j] = s2[j + 1] + y[j] * y[j];
-  }
-  std::uint16_t best{};
+  // Reverse Welford: O(n) time, O(1) space (no allocation, genuinely noexcept),
+  // and numerically stable against large offsets.
+  Welford w;
+  const std::size_t maxD{n / 2};
+  for (std::size_t j{n}; j-- > maxD + 1;)
+    w.add(y[j]);
+  std::uint16_t best{static_cast<std::uint16_t>(maxD)};
   double bestVal{std::numeric_limits<double>::infinity()};
-  for (std::size_t d{}; d <= n / 2; ++d) {
+  for (std::size_t d{maxD + 1}; d-- > 0;) {
+    w.add(y[d]);
     const double m{static_cast<double>(n - d)};
-    const double mean{s1[d] / m};
-    const double ss{std::max(0.0, s2[d] - m * mean * mean)};
-    const double val{ss / (m * m)};
-    // Ties (within rounding) keep the smaller d.
-    if (d == 0 || val < bestVal - 1e-15 * bestVal) {
+    const double val{w.m2 / (m * m)};
+    // Ties (within rounding) keep the smaller d; since d decreases, <= updates best.
+    if (d == maxD || val < bestVal - 1e-15 * bestVal) {
       bestVal = val;
+      best = static_cast<std::uint16_t>(d);
+    } else if (val <= bestVal + 1e-15 * bestVal) {
+      bestVal = std::min(bestVal, val);
       best = static_cast<std::uint16_t>(d);
     }
   }
@@ -316,7 +318,6 @@ void AggregateBuilder::fold(const Folded& f) {
   }
   for (u32 i{}; i < agg_.layout.count; ++i)
     acc_[i].add(f.metrics[i]);
-  finished_.add(static_cast<double>(f.finished));
   agg_.finishedPerReplication[f.replication] = f.finished;
   if (agg_.nUsed == 1) {
     agg_.finishedMin = agg_.finishedMax = f.finished;

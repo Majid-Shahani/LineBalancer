@@ -67,4 +67,23 @@ inline LS::Model jam(bool healthy = false, std::uint32_t horizon = 1000000) {
   return m;
 }
 
+/// V2: source, M1, buffer belt of capacity C, M2, sink; both Exponential mean 1000
+/// (Specs §13.3). Effective buffer N = C + 1 (§7.7), exact throughput = mu * (N+2)/(N+3).
+inline LS::Model twoStationsExp(std::uint8_t cap, std::uint32_t horizon = 2000000,
+                                std::uint16_t reps = 20, std::uint64_t seed = 101) {
+  LS::Model m;
+  m.items = {{"part", {"a", "b"}}};
+  m.tags = {{"op1", req("part"), {"a"}}, {"op2", req("part", {"a"}), {"b"}}};
+  m.sources = {{"src", "part", "b0"}};
+  m.stations = {
+      {"m1", {"b0"}, "b1", LS::InputPolicy::FirstBlocked, {{"op1", 1000, 0, LS::Dist::Exponential}}},
+      {"m2", {"b1"}, "b2", LS::InputPolicy::FirstBlocked, {{"op2", 1000, 0, LS::Dist::Exponential}}},
+  };
+  m.sinks = {{"out", {"b2"}, req("part", {"a", "b"})}};
+  m.belts = {belt("b0", "src", "m1", 1, 8), belt("b1", "m1", "m2", 1, cap),
+             belt("b2", "m2", "out", 1, 8)};
+  m.run = run(horizon, reps, seed);
+  return m;
+}
+
 } // namespace lbtest

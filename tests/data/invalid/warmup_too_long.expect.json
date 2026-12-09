@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "warmup_too_long",
+      "path": "/run/warmup"
+    }
+  ]
+}

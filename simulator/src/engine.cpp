@@ -1,3 +1,7 @@
+module;
+
+#include <cassert>
+
 /// @file engine.cpp
 /// @brief Implementation of `LineSimulator:engine`: the instant loop, the
 ///        kernels, lazy accounting and deadlock analysis.
@@ -43,6 +47,13 @@ T* at(std::byte* base, u32 offset) noexcept {
   return reinterpret_cast<T*>(base + offset);
 }
 
+/// One entry in the binary min-heap timer (Specs §6.4 Variant B).
+struct TimerEntry {
+  u32 time;  ///< scheduled tick
+  u32 index; ///< timer slot in [0, nStations + nBelts)
+};
+static_assert(sizeof(TimerEntry) == 8);
+
 /// Typed views of the arrays of one run-state block.
 struct View {
   ControlBlock* ctl;
@@ -71,6 +82,8 @@ struct View {
   u64* snapSink;
   std::byte* series;
   u8* live;
+  u16* worklist;
+  TimerEntry* heap;
 
   View(std::byte* b, const RunStateLayout& L) noexcept
       : ctl{at<ControlBlock>(b, L.control)}, timers{at<u32>(b, L.timers)},
@@ -86,14 +99,15 @@ struct View {
         snapB{at<BeltStats>(b, L.snapBelt)}, snapS{at<StationStats>(b, L.snapStation)},
         snapRouted{at<u64>(b, L.snapRouted)}, snapSrc{at<u64>(b, L.snapSrc)},
         snapSink{at<u64>(b, L.snapSink)}, series{b + L.series},
-        live{at<u8>(b, L.live)} {}
+        live{at<u8>(b, L.live)}, worklist{at<u16>(b, L.worklist)},
+        heap{at<TimerEntry>(b, L.heap)} {}
 };
 
 /// One replication in progress.
 class Sim {
 public:
-  Sim(const Compiled& k, const RunConfig& rc, RunState& st) noexcept
-      : k_{k}, rc_{rc}, v_{st.data(), k.layout}, S_{k.nStates} {}
+  Sim(const Compiled& k, const RunConfig& rc, RunState& st, bool useHeap) noexcept
+      : k_{k}, rc_{rc}, v_{st.data(), k.layout}, S_{k.nStates}, useHeap_{useHeap} {}
 
   std::expected<RunResult, RunError> run(RunControl control);
 
@@ -102,10 +116,92 @@ private:
   const RunConfig& rc_;
   View v_;
   std::size_t S_;
+  bool useHeap_{false};
+  u32 heapSize_{0};
+#ifndef NDEBUG
+  bool draining_{false};
+  u16 curDrainPos_{0};
+#endif
 
   // --- small helpers -------------------------------------------------------
   [[nodiscard]] u32 now() const noexcept { return v_.ctl->now; }
-  void markDirty(u16 pos) noexcept { v_.dirty[pos >> 6] |= u64{1} << (pos & 63); }
+  void markDirty(u16 pos) noexcept {
+#ifndef NDEBUG
+    if (draining_)
+      assert(pos > curDrainPos_);
+#endif
+    v_.dirty[pos >> 6] |= u64{1} << (pos & 63);
+  }
+
+  // --- binary min-heap timers (Specs §6.4 Variant B) -----------------------
+  void heapRebuild() noexcept {
+    const u32 nTimers{static_cast<u32>(k_.nStations) + k_.nBelts};
+    heapSize_ = 0;
+    for (u32 i{}; i < nTimers; ++i)
+      if (v_.timers[i] != timeInf)
+        v_.heap[heapSize_++] = {v_.timers[i], i};
+    for (u32 i{heapSize_ / 2}; i-- > 0;)
+      heapSiftDown(i);
+  }
+
+  void heapSiftDown(u32 i) noexcept {
+    const TimerEntry e{v_.heap[i]};
+    for (;;) {
+      u32 child{2u * i + 1u};
+      if (child >= heapSize_)
+        break;
+      if (child + 1u < heapSize_ && v_.heap[child + 1u].time < v_.heap[child].time)
+        ++child;
+      if (e.time <= v_.heap[child].time)
+        break;
+      v_.heap[i] = v_.heap[child];
+      i = child;
+    }
+    v_.heap[i] = e;
+  }
+
+  void heapPush(u32 time, u32 index) noexcept {
+    if (heapSize_ == k_.layout.heapCap) {
+      heapRebuild();
+      return;
+    }
+    u32 i{heapSize_++};
+    while (i > 0) {
+      const u32 parent{(i - 1u) >> 1};
+      if (v_.heap[parent].time <= time)
+        break;
+      v_.heap[i] = v_.heap[parent];
+      i = parent;
+    }
+    v_.heap[i] = {time, index};
+  }
+
+  TimerEntry heapPop() noexcept {
+    const TimerEntry top{v_.heap[0]};
+    --heapSize_;
+    if (heapSize_ > 0) {
+      v_.heap[0] = v_.heap[heapSize_];
+      heapSiftDown(0);
+    }
+    return top;
+  }
+
+  [[nodiscard]] u32 heapMin() noexcept {
+    while (heapSize_ > 0) {
+      const TimerEntry top{v_.heap[0]};
+      if (v_.timers[top.index] == top.time)
+        return top.time;
+      heapPop(); // discard stale entry
+    }
+    return timeInf;
+  }
+
+  [[nodiscard]] u32 arrayMin(u32 nTimers) const noexcept {
+    u32 best{timeInf};
+    for (u32 i{}; i < nTimers; ++i)
+      best = std::min(best, v_.timers[i]);
+    return best;
+  }
   [[nodiscard]] u64 capMask(u16 b) const noexcept {
     const u32 cap{k_.beltCap[b]};
     return cap >= 64 ? ~u64{0} : (u64{1} << cap) - 1;
@@ -214,14 +310,20 @@ private:
 
   // --- primitives (Specs §7.1) ---------------------------------------------
   void setBeltTimer(u16 b, u32 t) noexcept {
-    u32& timer{v_.timers[k_.nStations + b]};
-    timer = std::min(timer, t);
+    const u32 idx{static_cast<u32>(k_.nStations) + b};
+    u32& timer{v_.timers[idx]};
+    if (t < timer) {
+      timer = t;
+      if (useHeap_)
+        heapPush(t, idx);
+    }
   }
 
   void push(u16 b, u64 word) noexcept {
     flushBelt(b);
     const u32 off{k_.beltLaneOffset[b]};
     const int lane{std::countr_zero(~v_.occMask[b] & capMask(b))};
+    assert(v_.laneTime[off + lane] == timeInf && v_.laneItem[off + lane] == emptyItem);
     const u32 lt{now() + k_.beltTravel[b]};
     v_.laneTime[off + lane] = lt;
     v_.laneItem[off + lane] = word;
@@ -288,6 +390,7 @@ private:
     const u64 word{(u64{now()} << 32) | k_.srcState[e]};
     for (u32 i{}; i < n; ++i) {
       const int lane{std::countr_zero(~v_.occMask[b] & capMask(b))};
+      assert(v_.laneTime[off + lane] == timeInf && v_.laneItem[off + lane] == emptyItem);
       v_.laneTime[off + lane] = lt;
       v_.laneItem[off + lane] = word;
       v_.occMask[b] |= u64{1} << lane;
@@ -308,6 +411,7 @@ private:
         const int lane{std::countr_zero(m)};
         m &= m - 1;
         const u64 item{v_.laneItem[off + lane]};
+        assert(k_.finalState[stateOf(item)] == 1);
         if (!k_.finalState[stateOf(item)])
           continue;
         take(b, lane);
@@ -521,7 +625,10 @@ private:
                                         uniform(v_.ctl->repSeed, d.streamKey, counter));
         }
       }
-      v_.timers[e] = now() + total;
+      const u32 finishTime{now() + total};
+      v_.timers[e] = finishTime;
+      if (useHeap_)
+        heapPush(finishTime, e);
       fl = flagWorking;
       ++v_.ss[e].jobsStarted;
       v_.ctl->wip -= slots - 1u;
@@ -549,13 +656,23 @@ private:
 
   void drain() noexcept {
     const u32 words{k_.layout.dirtyWords};
+#ifndef NDEBUG
+    draining_ = true;
+#endif
     for (u32 w{}; w < words; ++w) {
       while (v_.dirty[w] != 0) {
         const int bit{std::countr_zero(v_.dirty[w])};
         v_.dirty[w] &= v_.dirty[w] - 1;
-        runKernel(static_cast<u16>(w * 64 + static_cast<u32>(bit)));
+        const u16 pos{static_cast<u16>(w * 64 + static_cast<u32>(bit))};
+#ifndef NDEBUG
+        curDrainPos_ = pos;
+#endif
+        runKernel(pos);
       }
     }
+#ifndef NDEBUG
+    draining_ = false;
+#endif
   }
 
   // --- samples (Specs §5.8) ------------------------------------------------
@@ -692,27 +809,54 @@ private:
     return true;
   }
 
-  /// Least fixed point of the liveness rules; true if a stuck set exists.
+  /// Least fixed point of the liveness rules via an O(V + E) worklist
+  /// (Specs §6.6); true if a stuck set exists.
   bool analyse() noexcept {
     const u16 n{k_.nNodes};
     std::memset(v_.live, 0, n);
-    bool changed{true};
-    bool forward{true};
-    while (changed) {
-      changed = false;
-      for (u16 i{}; i < n; ++i) {
-        const u16 pos{forward ? i : static_cast<u16>(n - 1 - i)};
-        if (!v_.live[pos] && isLive(pos)) {
-          v_.live[pos] = 1;
-          changed = true;
-        }
+    u16 head{}, tail{};
+    auto markLive{[&](u16 pos) noexcept {
+      if (!v_.live[pos]) {
+        v_.live[pos] = 1;
+        v_.worklist[tail++] = pos;
       }
-      forward = !forward;
-    }
+    }};
     for (u16 pos{}; pos < n; ++pos)
-      if (!v_.live[pos])
-        return true;
-    return false;
+      if (!v_.live[pos] && isLive(pos))
+        markLive(pos);
+    auto tryPos{[&](u16 nb) noexcept {
+      if (!v_.live[nb] && isLive(nb))
+        markLive(nb);
+    }};
+    while (head < tail) {
+      const u16 pos{v_.worklist[head++]};
+      const u16 e{k_.indexOfPos(pos)};
+      switch (k_.kindOfPos(pos)) {
+      case NodeKind::Source:
+        tryPos(k_.beltConsumerDrain[k_.srcOutBelt[e]]);
+        break;
+      case NodeKind::Splitter:
+        tryPos(k_.beltProducerDrain[k_.spInBelt[e]]);
+        for (u8 j{}; j < k_.spOutCount[e]; ++j)
+          tryPos(k_.beltConsumerDrain[k_.spOutBelts[k_.spOutFirst[e] + j]]);
+        break;
+      case NodeKind::Merger:
+        for (u8 p{}; p < k_.mgInCount[e]; ++p)
+          tryPos(k_.beltProducerDrain[k_.mgFirstIn[e] + p]);
+        tryPos(k_.beltConsumerDrain[k_.mgOutBelt[e]]);
+        break;
+      case NodeKind::Station:
+        for (u8 p{}; p < k_.stInCount[e]; ++p)
+          tryPos(k_.beltProducerDrain[k_.stFirstIn[e] + p]);
+        tryPos(k_.beltConsumerDrain[k_.stOutBelt[e]]);
+        break;
+      case NodeKind::Sink:
+        for (u8 p{}; p < k_.skInCount[e]; ++p)
+          tryPos(k_.beltProducerDrain[k_.skFirstIn[e] + p]);
+        break;
+      }
+    }
+    return tail < n;
   }
 
   [[nodiscard]] u8 vertexState(u16 pos) const noexcept {
@@ -856,9 +1000,12 @@ RunResult Sim::buildResult() const {
   r.replication = c.replication;
   r.repSeed = c.repSeed;
   r.endTime = c.now;
-  if (c.deadlockAt != timeInf)
+  if (c.deadlockAt != timeInf) {
     r.deadlock = deadlockInfo();
-  r.windowTicks = rc_.windowTicks;
+    r.windowTicks = c.now > rc_.warmupTicks ? c.now - rc_.warmupTicks : c.now;
+  } else {
+    r.windowTicks = rc_.windowTicks;
+  }
   r.events = c.events;
   r.instants = c.instants;
   r.wipInt = c.wipInt - c.snapWipInt;
@@ -998,31 +1145,55 @@ std::expected<RunResult, RunError> Sim::run(RunControl control) {
       return buildResult();
     }
     // I3 fire.
-    for (u32 i{}; i < nTimers; ++i) {
-      if (v_.timers[i] != c.now)
-        continue;
-      ++c.events;
-      if (i < k_.nStations) {
-        markDirty(k_.stDrain[i]);
-      } else {
-        const u16 b{static_cast<u16>(i - k_.nStations)};
-        flushBelt(b);
-        v_.timers[i] = nextLaneTimeAfter(b, c.now);
-        markDirty(k_.beltConsumerDrain[b]);
+    if (useHeap_) {
+      while (heapSize_ > 0) {
+        const TimerEntry top{v_.heap[0]};
+        if (v_.timers[top.index] != top.time) {
+          heapPop(); // stale
+          continue;
+        }
+        if (top.time > c.now)
+          break;
+        heapPop();
+        ++c.events;
+        if (top.index < k_.nStations) {
+          markDirty(k_.stDrain[top.index]);
+        } else {
+          const u16 b{static_cast<u16>(top.index - k_.nStations)};
+          flushBelt(b);
+          const u32 nextLt{nextLaneTimeAfter(b, c.now)};
+          v_.timers[top.index] = nextLt;
+          if (nextLt != timeInf)
+            heapPush(nextLt, top.index);
+          markDirty(k_.beltConsumerDrain[b]);
+        }
+      }
+    } else {
+      for (u32 i{}; i < nTimers; ++i) {
+        if (v_.timers[i] != c.now)
+          continue;
+        ++c.events;
+        if (i < k_.nStations) {
+          markDirty(k_.stDrain[i]);
+        } else {
+          const u16 b{static_cast<u16>(i - k_.nStations)};
+          flushBelt(b);
+          v_.timers[i] = nextLaneTimeAfter(b, c.now);
+          markDirty(k_.beltConsumerDrain[b]);
+        }
       }
     }
     // I4 drain.
     drain();
     // I5 quiet.
-    u32 minTimer{timeInf};
-    for (u32 i{}; i < nTimers; ++i)
-      minTimer = std::min(minTimer, v_.timers[i]);
+    const u32 minTimer{useHeap_ ? heapMin() : arrayMin(nTimers)};
     if (minTimer == timeInf && analyse()) {
       c.deadlockAt = c.now;
       continue; // I6: stop without advancing the clock.
     }
     // I6 advance.
     const u32 next{std::min({minTimer, c.nextBucket, c.warmAt, rc_.horizon})};
+    assert(next > c.now);
     c.now = next;
     ++c.instants;
     if (c.instants % pollInstants == 0) {
@@ -1086,9 +1257,12 @@ void reset(RunState& state, const Compiled& k, const RunConfig& run, std::uint16
 
 std::expected<RunResult, RunError> runReplication(const Compiled& compiled, const RunConfig& run,
                                                   RunState& state, std::uint16_t replication,
-                                                  RunControl control) {
+                                                  RunControl control, TimerVariant timerVariant) {
   reset(state, compiled, run, replication);
-  Sim sim{compiled, run, state};
+  const bool useHeap{timerVariant == TimerVariant::Heap ||
+                     (timerVariant == TimerVariant::Auto &&
+                      compiled.nNodes >= heapTimerThreshold)};
+  Sim sim{compiled, run, state, useHeap};
   return sim.run(control);
 }
 

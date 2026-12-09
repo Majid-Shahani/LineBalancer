@@ -720,18 +720,20 @@ void passItems(Ctx& c) {
                 std::format("{}/ops/{}/opId", compPath(3, s), j),
                 "'" + m.stations[s].ops[j].opId + "' names no operation");
   std::optional<Req> first;
+  std::size_t firstIdx{};
   bool mismatch{false};
   for (std::size_t i{}; i < m.sinks.size(); ++i) {
     const std::string p{compPath(4, i) + "/needs"};
     const auto r{resolveReq(c, m.sinks[i].needs, p)};
     if (!r)
       continue;
-    if (!first)
+    if (!first) {
       first = r;
-    else if (!(*first == *r) && !mismatch) {
+      firstIdx = i;
+    } else if (!(*first == *r) && !mismatch) {
       c.d.add(IssueCode::SinkMismatch, p,
               std::format("sink '{}' needs a different final item than '{}'",
-                          m.sinks[i].id, m.sinks[0].id));
+                          m.sinks[i].id, m.sinks[firstIdx].id));
       mismatch = true;
     }
   }
@@ -765,11 +767,13 @@ void passRecipes(Ctx& c) {
       const OpInfo& o{c.ops[flatOp(c, c.opMap.at(st.ops[i].opId))]};
       if (i == 0)
         cur = o.baseType;
-      else if (o.baseType != cur)
+      else if (o.baseType != cur) {
         c.d.add(IssueCode::RecipeTypeMismatch, p,
                 std::format("operation '{}' works on '{}' but the item is '{}' here",
                             st.ops[i].opId, c.m.items[o.baseType - 1].id,
                             c.m.items[cur - 1].id));
+        continue;
+      }
       if (const u64 missing{o.needsMask & ~guaranteed}; missing != 0) {
         if (!transformed)
           required |= missing;
@@ -960,7 +964,22 @@ bool passStates(Ctx& c) {
         break;
       }
 
-  // Slot candidates must exist.
+  // Step 5: without issues, a final state must reach a sink (Specs §4.7).
+  if (c.d.empty()) {
+    bool reached{false};
+    for (std::size_t i{}; i < c.m.sinks.size() && !reached; ++i)
+      for (const u16 b : c.inBelts[c.offset[4] + i])
+        for (std::size_t u{}; u < nu; ++u)
+          if (test(c.arrive[b], u) && c.finalReq.matches(c.words[u]))
+            reached = true;
+    if (!reached) {
+      c.d.add(IssueCode::SinkUnreachable, "/nodes/sink",
+              "no unit that satisfies the sinks' requirement can reach a sink");
+      return false;
+    }
+  }
+
+  // Slot candidates must exist (Specs §4.7 step 6).
   for (std::size_t s{}; s < nst; ++s) {
     const u16 g{static_cast<u16>(c.offset[3] + s)};
     const Recipe& rc{c.recipes[s]};
@@ -986,19 +1005,6 @@ bool passStates(Ctx& c) {
   }
   if (!c.d.empty())
     return false;
-
-  // Step 5: a final state must reach a sink.
-  bool reached{false};
-  for (std::size_t i{}; i < c.m.sinks.size() && !reached; ++i)
-    for (const u16 b : c.inBelts[c.offset[4] + i])
-      for (std::size_t u{}; u < nu; ++u)
-        if (test(c.arrive[b], u) && c.finalReq.matches(c.words[u]))
-          reached = true;
-  if (!reached) {
-    c.d.add(IssueCode::SinkUnreachable, "/nodes/sink",
-            "no unit that satisfies the sinks' requirement can reach a sink");
-    return false;
-  }
 
   // Step 6: renumber by first appearance.
   c.newId.assign(nu, noIndex);
@@ -1071,6 +1077,7 @@ RunStateLayout layoutFor(const Compiled& k, const RunConfig& rc) {
     off = align64(static_cast<u32>(off + bytes));
   }};
   L.timerCount = (static_cast<u32>(k.nStations) + k.nBelts + 15u) & ~15u;
+  L.heapCap = std::max<u32>(2u * L.timerCount, 16u);
   L.dirtyWords = (static_cast<u32>(k.nNodes) + 63u) / 64u;
   L.rowBytes = 24u + 20u * k.nStations + 40u * k.nBelts;
   const std::size_t ns{k.nStations};
@@ -1101,6 +1108,8 @@ RunStateLayout layoutFor(const Compiled& k, const RunConfig& rc) {
   take(L.snapSink, 8u * k.nSinks);
   take(L.series, std::size_t{L.rowBytes} * rc.bucketCount);
   take(L.live, k.nNodes);
+  take(L.worklist, 2u * k.nNodes);
+  take(L.heap, 8u * L.heapCap);
   L.total = off;
   return L;
 }

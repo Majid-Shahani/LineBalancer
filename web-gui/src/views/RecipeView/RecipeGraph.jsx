@@ -183,26 +183,28 @@ export default function RecipeGraph({
 
     const getStationsForOp = (opId) => {
       const list = [];
-      for (const st of model.nodes?.station || []) {
-        const hasOp =
-          (st.ops || []).some((o) => o.opId === opId) ||
-          (st.candidates || []).some((o) => o.opId === opId);
-        if (hasOp) list.push(st.id);
+      for (const st of model?.nodes?.station || []) {
+        if ((st.ops || []).some((o) => o.opId === opId)) list.push(st.id);
       }
       return list;
     };
 
-    // Process transform operations
-    for (const op of model.operations?.transform || []) {
+    // Process transform operations (including optional Spec v2 `consumes`)
+    for (const op of model?.operations?.transform || []) {
       const opNodeId = `op:transform:${op.id}`;
       const inState = ensureStateNode(op.needs?.itemId, op.needs?.tags || []);
       const outState = ensureStateNode(op.output, []);
+      const consumes = Array.isArray(op.consumes) ? op.consumes : [];
+      const consumeSummary =
+        consumes.length > 0
+          ? ` + ${consumes.map((c) => c.itemId).join(', ')}`
+          : '';
 
       opNodesList.push({
         id: opNodeId,
         opId: op.id,
         kind: 'transform',
-        summary: `${op.needs?.itemId || '?'} ➔ ${op.output || '?'}`,
+        summary: `${op.needs?.itemId || '?'}${consumeSummary} ➔ ${op.output || '?'}`,
         stations: getStationsForOp(op.id),
       });
       registerGraphNode(opNodeId);
@@ -213,6 +215,21 @@ export default function RecipeGraph({
           markerEnd: { type: MarkerType.ArrowClosed },
           style: { stroke: '#6366f1', strokeWidth: 2 },
         });
+      }
+      for (const cons of consumes) {
+        const consState = ensureStateNode(cons.itemId, cons.tags || []);
+        if (consState) {
+          addDirectedEdge(consState, opNodeId, {
+            label: 'consumes',
+            animated: true,
+            markerEnd: { type: MarkerType.ArrowClosed },
+            style: {
+              stroke: '#f97316',
+              strokeWidth: 2,
+              strokeDasharray: '5 4',
+            },
+          });
+        }
       }
       if (outState) {
         addDirectedEdge(opNodeId, outState, {

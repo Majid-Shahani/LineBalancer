@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "unknown_reference",
+      "path": "/nodes/belt/0/from"
+    }
+  ]
+}
