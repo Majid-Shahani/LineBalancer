@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "too_many_slots",
+      "path": "/nodes/station/2/ops"
+    }
+  ]
+}

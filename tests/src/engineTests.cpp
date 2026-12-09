@@ -4,9 +4,11 @@
 
 import srv.parser;
 import LineSimulator;
+import nlohmann.json;
 import std;
 
 #include "models.hpp"
+#include "reference/modelGen.hpp"
 
 namespace {
 
@@ -200,5 +202,75 @@ TEST(runReplication, AllPoliciesKeepInvariants) {
     EXPECT_FALSE(r.deadlock.has_value()) << pol;
     EXPECT_GT(r.finished, 0u);
     expectInvariants(c, r);
+  }
+}
+
+TEST(runReplication, ArrayAndHeapTimersAreByteIdentical) {
+  auto compare{[](const LS::Model& m, std::uint16_t rep = 0) {
+    const auto c{compileOk(m)};
+    alignas(64) std::array<std::byte, LS::stackStateMax> bA{}, bB{};
+    auto stA{LS::createRunState(c.compiled, bA)};
+    auto stB{LS::createRunState(c.compiled, bB)};
+    ASSERT_TRUE(stA && stB);
+    const auto a{LS::runReplication(c.compiled, c.run, *stA, rep, {}, LS::TimerVariant::Array)};
+    const auto h{LS::runReplication(c.compiled, c.run, *stB, rep, {}, LS::TimerVariant::Heap)};
+    ASSERT_TRUE(a && h);
+    EXPECT_EQ(*a, *h);
+  }};
+  compare(sampleModel(3153600), 2);
+  compare(lbtest::chain3(300, 500, 400, 200000), 0);
+  compare(lbtest::jam(false, 200000), 0);
+  compare(lbtest::jam(true, 200000), 0);
+  // Larger than heapTimerThreshold (64 nodes) so Auto selects Heap as well.
+  const auto big{lbgen::generateSizedLine(77, 80, 30000)};
+  compare(big, 0);
+}
+
+TEST(runReplication, RenamingIdsPreservesAllNumbers) {
+  const auto orig{sampleModel(3153600)};
+  const auto renamed{lbgen::renameModelIds(orig, "renamed_")};
+  const auto c1{compileOk(orig)};
+  const auto c2{compileOk(renamed)};
+  const auto r1{runner()->run(c1, 1)};
+  const auto r2{runner()->run(c2, 1)};
+  EXPECT_EQ(r1, r2);
+}
+
+TEST(runReplication, V2TwoStationsWithBuffer) {
+  // Fast V2 check (§13.3): C in {1, 2, 4, 8}, N = C + 1, exact throughput = mu * (N+2)/(N+3).
+  const double mu{1.0 / LS::effectiveMean(LS::makeDuration(LS::Dist::Exponential, 1000, 0))};
+  for (const std::uint8_t cap : {std::uint8_t{1}, std::uint8_t{2}, std::uint8_t{4}, std::uint8_t{8}}) {
+    const auto c{std::make_shared<const LS::Compilation>(
+        compileOk(lbtest::twoStationsExp(cap, 4000000, 20, 100 + cap)))};
+    LS::Runner run;
+    ASSERT_TRUE(run.start(c).has_value());
+    run.wait();
+    const auto rep{run.result()};
+    ASSERT_TRUE(rep.has_value());
+    const double N{static_cast<double>(cap) + 1.0};
+    const double exact{mu * (N + 2.0) / (N + 3.0)};
+    const auto& tp{(*rep)->line.throughput};
+    const double tol{0.002 * exact};
+    EXPECT_LE(std::abs(tp.mean - exact), tp.half + tol)
+        << "cap=" << int{cap} << " mean=" << tp.mean << " half=" << tp.half << " exact=" << exact;
+  }
+}
+
+TEST(runReplication_Slow, V2TwoStationsWithBufferFullHorizon) {
+  const double mu{1.0 / LS::effectiveMean(LS::makeDuration(LS::Dist::Exponential, 1000, 0))};
+  for (const std::uint8_t cap : {std::uint8_t{1}, std::uint8_t{2}, std::uint8_t{4}, std::uint8_t{8}}) {
+    const auto c{std::make_shared<const LS::Compilation>(
+        compileOk(lbtest::twoStationsExp(cap, 200000000, 30, 500 + cap)))};
+    LS::Runner run;
+    ASSERT_TRUE(run.start(c).has_value());
+    run.wait();
+    const auto rep{run.result()};
+    ASSERT_TRUE(rep.has_value());
+    const double N{static_cast<double>(cap) + 1.0};
+    const double exact{mu * (N + 2.0) / (N + 3.0)};
+    const auto& tp{(*rep)->line.throughput};
+    const double tol{0.002 * exact};
+    EXPECT_LE(std::abs(tp.mean - exact), tp.half + tol)
+        << "cap=" << int{cap} << " mean=" << tp.mean << " half=" << tp.half << " exact=" << exact;
   }
 }

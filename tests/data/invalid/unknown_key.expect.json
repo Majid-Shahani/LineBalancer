@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "unknown_key",
+      "path": "/analysis"
+    }
+  ]
+}

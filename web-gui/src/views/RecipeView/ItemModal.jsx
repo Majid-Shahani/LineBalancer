@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ID_REGEX, LIMITS } from '../../schema/limits.js';
 
 export default function ItemModal({ initialItem = null, onSave, onClose }) {
   const [itemId, setItemId] = useState(initialItem?.id || '');
@@ -13,6 +14,17 @@ export default function ItemModal({ initialItem = null, onSave, onClose }) {
   const handleAddTag = () => {
     const trimmed = tagDraft.trim();
     if (!trimmed) return;
+    if (!ID_REGEX.test(trimmed)) {
+      setError(
+        `Tag "${trimmed}" must start with a letter and use only letters, digits, or '_' (max ${LIMITS.maxIdLength} chars).`
+      );
+      return;
+    }
+    if (tags.length >= LIMITS.maxTagsPerItem && !tags.includes(trimmed)) {
+      setError(`An item can have at most ${LIMITS.maxTagsPerItem} tags.`);
+      return;
+    }
+    setError('');
     if (!tags.includes(trimmed)) {
       setTags((prev) => [...prev, trimmed]);
     }
@@ -73,10 +85,26 @@ export default function ItemModal({ initialItem = null, onSave, onClose }) {
       setError('Item ID is required.');
       return;
     }
+    if (!ID_REGEX.test(trimmedId)) {
+      setError(
+        `Item ID "${trimmedId}" must start with a letter and use only letters, digits, or '_' (max ${LIMITS.maxIdLength} chars).`
+      );
+      return;
+    }
 
     const pendingTag = tagDraft.trim();
+    if (pendingTag && !ID_REGEX.test(pendingTag)) {
+      setError(
+        `Tag "${pendingTag}" must start with a letter and use only letters, digits, or '_' (max ${LIMITS.maxIdLength} chars).`
+      );
+      return;
+    }
     const finalTags =
       pendingTag && !tags.includes(pendingTag) ? [...tags, pendingTag] : tags;
+    if (finalTags.length > LIMITS.maxTagsPerItem) {
+      setError(`An item can have at most ${LIMITS.maxTagsPerItem} tags.`);
+      return;
+    }
 
     const res = onSave(trimmedId, finalTags, initialItem?.id || null);
     if (!res.ok) {

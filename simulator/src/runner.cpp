@@ -132,6 +132,9 @@ void Runner::Job::coordinate() noexcept {
   } catch (const std::exception& e) {
     message = e.what();
     state = JobState::Failed;
+  } catch (...) {
+    message = "unknown error";
+    state = JobState::Failed;
   }
 }
 

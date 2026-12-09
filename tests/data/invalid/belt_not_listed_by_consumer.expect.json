@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "belt_not_listed_by_consumer",
+      "path": "/nodes/belt/7/to"
+    }
+  ]
+}

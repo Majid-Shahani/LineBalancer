@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "duplicate_id",
+      "path": "/nodes/belt/1/id"
+    }
+  ]
+}

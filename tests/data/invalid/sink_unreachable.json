@@ -1,0 +1,114 @@
+{
+  "version": 2,
+  "items": [
+    {
+      "id": "part",
+      "tags": [
+        "bolted"
+      ]
+    },
+    {
+      "id": "bolt"
+    },
+    {
+      "id": "product"
+    }
+  ],
+  "operations": {
+    "transform": [
+      {
+        "id": "finish",
+        "needs": {
+          "itemId": "part",
+          "tags": [
+            "bolted"
+          ]
+        },
+        "output": "product"
+      }
+    ],
+    "tag": [],
+    "attach": [
+      {
+        "id": "bolt_op",
+        "needs": {
+          "itemId": "part"
+        },
+        "consumes": [
+          {
+            "itemId": "bolt"
+          }
+        ],
+        "adds": [
+          "bolted"
+        ]
+      }
+    ]
+  },
+  "nodes": {
+    "source": [
+      {
+        "id": "bolts",
+        "itemId": "bolt",
+        "output": "b1"
+      }
+    ],
+    "splitter": [],
+    "merger": [],
+    "station": [
+      {
+        "id": "s1",
+        "inputs": [
+          "b1"
+        ],
+        "output": "b2",
+        "ops": [
+          {
+            "opId": "bolt_op",
+            "mean": 10,
+            "sd": 0
+          },
+          {
+            "opId": "finish",
+            "mean": 10,
+            "sd": 0
+          }
+        ]
+      }
+    ],
+    "sink": [
+      {
+        "id": "out",
+        "inputs": [
+          "b2"
+        ],
+        "needs": {
+          "itemId": "product"
+        }
+      }
+    ],
+    "belt": [
+      {
+        "id": "b1",
+        "from": "bolts",
+        "to": "s1",
+        "travelTime": 1,
+        "capacity": 2
+      },
+      {
+        "id": "b2",
+        "from": "s1",
+        "to": "out",
+        "travelTime": 1,
+        "capacity": 2
+      }
+    ]
+  },
+  "run": {
+    "seed": 1,
+    "replications": 1,
+    "horizon": 100,
+    "warmup": 0,
+    "confidence": 95
+  }
+}

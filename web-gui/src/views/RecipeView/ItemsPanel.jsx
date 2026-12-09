@@ -80,14 +80,15 @@ export default function ItemsPanel() {
   const [modalItem, setModalItem] = useState(undefined); // undefined = closed, null = new, object = edit
 
   const filteredItems = useMemo(() => {
+    const itemsList = Array.isArray(model?.items) ? model.items : [];
     if (filterKind === 'tagged') {
-      return model.items.filter((i) => (i.tags || []).length > 0);
+      return itemsList.filter((i) => (i.tags || []).length > 0);
     }
     if (filterKind === 'untagged') {
-      return model.items.filter((i) => (i.tags || []).length === 0);
+      return itemsList.filter((i) => (i.tags || []).length === 0);
     }
-    return model.items;
-  }, [model.items, filterKind]);
+    return itemsList;
+  }, [model, filterKind]);
 
   const handleSaveModal = (id, tags, originalId) => {
     if (originalId) {
@@ -98,8 +99,12 @@ export default function ItemsPanel() {
 
   const getItemRoleBadges = (itemId) => {
     const badges = [];
-    const isSource = model.nodes.source.some((s) => s.itemId === itemId);
-    const isSink = model.nodes.sink.some((sk) => sk.needs?.itemId === itemId);
+    const isSource = (model?.nodes?.source || []).some(
+      (s) => s.itemId === itemId
+    );
+    const isSink = (model?.nodes?.sink || []).some(
+      (sk) => sk.needs?.itemId === itemId
+    );
     if (isSource) badges.push({ label: 'Source Input', tone: 'blue' });
     if (isSink) badges.push({ label: 'Sink Target', tone: 'purple' });
     return badges;

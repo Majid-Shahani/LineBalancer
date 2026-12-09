@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "slot_unsatisfiable",
+      "path": "/nodes/station/2/inputs"
+    }
+  ]
+}

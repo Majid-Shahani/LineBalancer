@@ -1,0 +1,233 @@
+{
+  "version": 2,
+  "items": [
+    {
+      "id": "raw"
+    },
+    {
+      "id": "part",
+      "tags": [
+        "drilled",
+        "bolted"
+      ]
+    },
+    {
+      "id": "bolt"
+    },
+    {
+      "id": "product"
+    }
+  ],
+  "operations": {
+    "transform": [
+      {
+        "id": "cut",
+        "needs": {
+          "itemId": "raw"
+        },
+        "output": "part"
+      },
+      {
+        "id": "paint",
+        "needs": {
+          "itemId": "part",
+          "tags": [
+            "drilled",
+            "bolted"
+          ]
+        },
+        "output": "product"
+      }
+    ],
+    "tag": [
+      {
+        "id": "drill",
+        "needs": {
+          "itemId": "part"
+        },
+        "adds": [
+          "drilled"
+        ]
+      }
+    ],
+    "attach": [
+      {
+        "id": "bolt",
+        "needs": {
+          "itemId": "part",
+          "tags": [
+            "drilled"
+          ]
+        },
+        "consumes": [
+          {
+            "itemId": "bolt"
+          }
+        ],
+        "adds": [
+          "bolted"
+        ]
+      }
+    ]
+  },
+  "nodes": {
+    "source": [
+      {
+        "id": "src",
+        "itemId": "raw",
+        "output": "b1"
+      },
+      {
+        "id": "bolts",
+        "itemId": "bolt",
+        "output": "b6"
+      }
+    ],
+    "splitter": [
+      {
+        "id": "sp1",
+        "input": "b1",
+        "outputs": [
+          "b2",
+          "b3"
+        ],
+        "outputPolicy": "shortestQueue"
+      }
+    ],
+    "merger": [],
+    "station": [
+      {
+        "id": "s1",
+        "inputs": [
+          "b2"
+        ],
+        "output": "b4",
+        "ops": [
+          {
+            "opId": "cut",
+            "mean": 3000,
+            "sd": 300
+          }
+        ]
+      },
+      {
+        "id": "s2",
+        "inputs": [
+          "b3"
+        ],
+        "output": "b5",
+        "ops": [
+          {
+            "opId": "cut",
+            "mean": 3600,
+            "sd": 400
+          }
+        ]
+      },
+      {
+        "id": "s3",
+        "inputs": [
+          "b4",
+          "b5",
+          "b6"
+        ],
+        "output": "b7",
+        "inputPolicy": "oldestFirst",
+        "ops": [
+          {
+            "opId": "drill",
+            "mean": 2000,
+            "sd": 200
+          },
+          {
+            "opId": "bolt",
+            "mean": 1500,
+            "sd": 100
+          },
+          {
+            "opId": "paint",
+            "mean": 2500,
+            "sd": 200
+          }
+        ]
+      }
+    ],
+    "sink": [
+      {
+        "id": "out",
+        "inputs": [
+          "b7"
+        ],
+        "needs": {
+          "itemId": "product"
+        }
+      }
+    ],
+    "belt": [
+      {
+        "id": "b1",
+        "from": "src",
+        "to": "sp1",
+        "travelTime": 200,
+        "capacity": 5
+      },
+      {
+        "id": "s1",
+        "from": "sp1",
+        "to": "s1",
+        "travelTime": 200,
+        "capacity": 5
+      },
+      {
+        "id": "b3",
+        "from": "sp1",
+        "to": "s2",
+        "travelTime": 200,
+        "capacity": 5
+      },
+      {
+        "id": "b4",
+        "from": "s1",
+        "to": "s3",
+        "travelTime": 200,
+        "capacity": 5
+      },
+      {
+        "id": "b5",
+        "from": "s2",
+        "to": "s3",
+        "travelTime": 200,
+        "capacity": 5
+      },
+      {
+        "id": "b6",
+        "from": "bolts",
+        "to": "s3",
+        "travelTime": 200,
+        "capacity": 5
+      },
+      {
+        "id": "b7",
+        "from": "s3",
+        "to": "out",
+        "travelTime": 200,
+        "capacity": 5
+      }
+    ]
+  },
+  "run": {
+    "seed": 42,
+    "replications": 20,
+    "horizon": 3153600000,
+    "warmup": 63072000,
+    "confidence": 95
+  },
+  "ui": {
+    "layout": {
+      "src": {
+        "x": 0,
+        "y": 120
+      }
+    }
+  }
+}

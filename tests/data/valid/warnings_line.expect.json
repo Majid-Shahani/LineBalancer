@@ -1,0 +1,12 @@
+{
+  "warnings": [
+    {
+      "code": "mean_shift",
+      "path": "/nodes/station/0/ops/0"
+    },
+    {
+      "code": "high_cv_normal",
+      "path": "/nodes/station/0/ops/0"
+    }
+  ]
+}

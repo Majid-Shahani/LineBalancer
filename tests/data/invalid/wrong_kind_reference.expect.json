@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "wrong_kind_reference",
+      "path": "/nodes/belt/0/to"
+    }
+  ]
+}

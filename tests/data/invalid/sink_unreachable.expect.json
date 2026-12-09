@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "sink_unreachable",
+      "path": "/nodes/sink"
+    }
+  ]
+}

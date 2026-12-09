@@ -136,9 +136,10 @@ struct RunStateLayout {
       occMask{}, slotItem{}, slotMask{}, outItem{}, stFlags{}, rrPtr{},
       spRR{}, spDraw{}, spRouted{}, mgRR{}, srcCreated{}, sinkCompleted{},
       beltStats{}, stationStats{}, snapBelt{}, snapStation{}, snapRouted{},
-      snapSrc{}, snapSink{}, series{}, live{};
+      snapSrc{}, snapSink{}, series{}, live{}, worklist{}, heap{};
   std::uint32_t total{};       ///< bytes, multiple of 64
   std::uint32_t timerCount{};  ///< stations + belts, padded to 16
+  std::uint32_t heapCap{};     ///< entries in the timer heap (2 x timerCount)
   std::uint32_t dirtyWords{};  ///< ceil(nodes / 64)
   std::uint32_t rowBytes{};    ///< bytes per series row
 };

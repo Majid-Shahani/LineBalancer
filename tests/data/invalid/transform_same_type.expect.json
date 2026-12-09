@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "transform_same_type",
+      "path": "/operations/transform/0/output"
+    }
+  ]
+}

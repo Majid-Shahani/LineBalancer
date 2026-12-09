@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "duplicate_entry",
+      "path": "/items/1/tags/1"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "unknown_tag",
+      "path": "/operations/tag/0/adds/0"
+    }
+  ]
+}

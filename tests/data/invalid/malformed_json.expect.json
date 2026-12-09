@@ -1,0 +1,9 @@
+{
+  "httpStatus": 400,
+  "issues": [
+    {
+      "code": "malformed_json",
+      "path": ""
+    }
+  ]
+}

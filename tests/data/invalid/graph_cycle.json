@@ -1,0 +1,91 @@
+{
+  "version": 2,
+  "items": [
+    {
+      "id": "a"
+    }
+  ],
+  "operations": {
+    "transform": [],
+    "tag": [],
+    "attach": []
+  },
+  "nodes": {
+    "source": [
+      {
+        "id": "src",
+        "itemId": "a",
+        "output": "b0"
+      }
+    ],
+    "splitter": [
+      {
+        "id": "sp",
+        "input": "b2",
+        "outputs": [
+          "b3",
+          "b4"
+        ]
+      }
+    ],
+    "merger": [
+      {
+        "id": "mg",
+        "inputs": [
+          "b0",
+          "b3"
+        ],
+        "output": "b2"
+      }
+    ],
+    "station": [],
+    "sink": [
+      {
+        "id": "out",
+        "inputs": [
+          "b4"
+        ],
+        "needs": {
+          "itemId": "a"
+        }
+      }
+    ],
+    "belt": [
+      {
+        "id": "b0",
+        "from": "src",
+        "to": "mg",
+        "travelTime": 1,
+        "capacity": 1
+      },
+      {
+        "id": "b2",
+        "from": "mg",
+        "to": "sp",
+        "travelTime": 1,
+        "capacity": 1
+      },
+      {
+        "id": "b3",
+        "from": "sp",
+        "to": "mg",
+        "travelTime": 1,
+        "capacity": 1
+      },
+      {
+        "id": "b4",
+        "from": "sp",
+        "to": "out",
+        "travelTime": 1,
+        "capacity": 1
+      }
+    ]
+  },
+  "run": {
+    "seed": 1,
+    "replications": 1,
+    "horizon": 100,
+    "warmup": 0,
+    "confidence": 95
+  }
+}

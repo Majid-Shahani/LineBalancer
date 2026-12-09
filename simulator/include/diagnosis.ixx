@@ -36,11 +36,12 @@ enum class FindingCode : std::uint8_t {
 /// @brief JSON spelling of a finding code.
 [[nodiscard]] std::string_view codeName(FindingCode c) noexcept;
 
-/// One named number, or a list of (component, number) pairs.
+/// One named number, a list of (component, number) pairs, or (component, metric) pairs.
 struct Evidence {
-  std::string name;                          ///< for example `utilization`
-  double value{};                            ///< used when `list` is empty
-  std::vector<std::pair<Ref, double>> list;  ///< per component values
+  std::string name;                                 ///< for example `utilization`
+  double value{};                                   ///< used when both lists are empty
+  std::vector<std::pair<Ref, double>> list;         ///< per component scalar values
+  std::vector<std::pair<Ref, MetricStat>> metrics;  ///< per component metric objects
 };
 
 /// One rule-based finding.

@@ -4,6 +4,7 @@
 
 import srv.parser;
 import LineSimulator;
+import nlohmann.json;
 import std;
 
 #include "models.hpp"
@@ -81,12 +82,102 @@ TEST(diagnose, SampleLineGolden) {
     const auto* f{find(*rep, "downstream_blocked", s)};
     ASSERT_NE(f, nullptr) << s;
     EXPECT_EQ(f->trace.back().id, "s3");
+    const auto& row{*std::ranges::find(rep->stations, s, &LS::StationRow::id)};
+    EXPECT_GT(row.blocked.mean, 0.60) << s;
   }
+  for (const char* b : {"b4", "b5"}) {
+    const auto& brow{*std::ranges::find(rep->belts, b, &LS::BeltRow::id)};
+    EXPECT_GT(brow.full.mean, 0.50) << b;
+  }
+  EXPECT_FALSE(rep->warmupTooShort);
   const auto& s3{*std::ranges::find(rep->stations, "s3", &LS::StationRow::id)};
   EXPECT_GT(s3.activePeriodTicks.mean, 0.95 * rep->run.windowTicks);
   EXPECT_NEAR(rep->line.finished.mean, rep->run.windowTicks / 6000.0,
               0.002 * rep->run.windowTicks / 6000.0);
   EXPECT_EQ(rep->series.matrices.size(), 6u);
+}
+
+TEST(diagnose, ShiftingBottleneckCarriesMetricObjectsAndExcludesInactive) {
+  // Equal 3-station chain (500, 500, 500) -> all 3 stations are jointly the bottleneck;
+  // belts have activeShare < thetaMin and must NOT enter joint.
+  auto m{lbtest::chain3(500, 500, 500, 400000)};
+  m.stations[0].ops[0].sd = 10;
+  m.stations[1].ops[0].sd = 10;
+  m.stations[2].ops[0].sd = 10;
+  m.run.replications = 4;
+  const auto rep{runJob(compiled(m))};
+  ASSERT_TRUE(rep);
+  ASSERT_GE(rep->diagnosis.joint.size(), 2u);
+  for (const auto& j : rep->diagnosis.joint)
+    EXPECT_EQ(j.kind, "station"); // inactive belts never leak into joint!
+
+  const auto it{std::ranges::find(rep->diagnosis.findings, "shifting_bottleneck",
+                                  &LS::FindingRow::code)};
+  ASSERT_NE(it, rep->diagnosis.findings.end());
+  ASSERT_EQ(it->evidence.size(), 1u);
+  EXPECT_TRUE(it->evidence[0].isMetricList);
+  EXPECT_EQ(it->evidence[0].metrics.size(), rep->diagnosis.joint.size());
+
+  const auto doc{nlohmann::json::parse(Srv::reportToJson(*rep, Srv::Detail::Summary))};
+  bool sawShifting{false};
+  for (const auto& f : doc["diagnosis"]["findings"]) {
+    if (f["code"] == "shifting_bottleneck") {
+      sawShifting = true;
+      ASSERT_TRUE(f["evidence"]["members"].is_array());
+      ASSERT_EQ(f["evidence"]["members"].size(), rep->diagnosis.joint.size());
+      EXPECT_TRUE(f["evidence"]["members"][0]["value"].contains("mean"));
+      EXPECT_TRUE(f["evidence"]["members"][0]["value"].contains("sd"));
+      EXPECT_TRUE(f["evidence"]["members"][0]["value"].contains("half"));
+    }
+  }
+  EXPECT_TRUE(sawShifting);
+}
+
+TEST(diagnose, DetectsBeltLimitUnevenParallelAndMergeUnfair) {
+  // 1. BeltLimit with capacity hint: fast station fed by slow capacity-1 belt.
+  {
+    LS::Model m;
+    m.items = {{"p", {"a"}}};
+    m.tags = {{"op", lbtest::req("p"), {"a"}}};
+    m.sources = {{"src", "p", "b0"}};
+    m.stations = {{"s1", {"b0"}, "b1", LS::InputPolicy::FirstBlocked, {{"op", 10, 0}}}};
+    m.sinks = {{"out", {"b1"}, lbtest::req("p", {"a"})}};
+    m.belts = {lbtest::belt("b0", "src", "s1", 100, 1), lbtest::belt("b1", "s1", "out", 1, 8)};
+    m.run = lbtest::run(200000, 2);
+    const auto rep{runJob(compiled(m))};
+    ASSERT_TRUE(rep);
+    const auto* f{find(*rep, "belt_limit", "b0")};
+    ASSERT_NE(f, nullptr);
+    ASSERT_TRUE(f->hintCapacity.has_value());
+    EXPECT_EQ(*f->hintCapacity, 11u); // ceil(100 / 10) + 1 = 11
+  }
+
+  // 2. UnevenParallel + MergeUnfair: fillFirst splitter into 2 stations merged by priority.
+  {
+    LS::Model m;
+    m.items = {{"p", {"a"}}};
+    m.tags = {{"op", lbtest::req("p"), {"a"}}};
+    m.sources = {{"src", "p", "b0"}};
+    m.splitters = {{"sp", "b0", {"b1", "b2"}, LS::OutputPolicy::FillFirst}};
+    m.stations = {
+        {"s1", {"b1"}, "b3", LS::InputPolicy::FirstBlocked, {{"op", 20, 0}}},
+        {"s2", {"b2"}, "b4", LS::InputPolicy::FirstBlocked, {{"op", 20, 0}}},
+    };
+    m.mergers = {{"mg", {"b3", "b4"}, "b5", LS::InputPolicy::Priority}};
+    m.stations.push_back({"s3", {"b5"}, "b6", LS::InputPolicy::FirstBlocked, {{"op", 20, 0}}});
+    m.sinks = {{"out", {"b6"}, lbtest::req("p", {"a"})}};
+    m.belts = {
+        lbtest::belt("b0", "src", "sp", 1, 4),  lbtest::belt("b1", "sp", "s1", 1, 4),
+        lbtest::belt("b2", "sp", "s2", 1, 4),   lbtest::belt("b3", "s1", "mg", 1, 4),
+        lbtest::belt("b4", "s2", "mg", 1, 4),   lbtest::belt("b5", "mg", "s3", 1, 4),
+        lbtest::belt("b6", "s3", "out", 1, 4),
+    };
+    m.run = lbtest::run(200000, 2);
+    const auto rep{runJob(compiled(m))};
+    ASSERT_TRUE(rep);
+    EXPECT_NE(find(*rep, "uneven_parallel", "sp"), nullptr);
+    EXPECT_NE(find(*rep, "merge_unfair", "mg"), nullptr);
+  }
 }
 
 TEST(Runner, ResultsDoNotDependOnWorkerCount) {

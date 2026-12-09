@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "belt_claimed_twice",
+      "path": "/nodes/station/1/inputs/0"
+    }
+  ]
+}

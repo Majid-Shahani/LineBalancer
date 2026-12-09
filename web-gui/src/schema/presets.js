@@ -1,5 +1,9 @@
+/**
+ * Spec Rev 3 Appendix B sample line (`tests/data/valid/sample_line.json`).
+ * All durations and horizons are integer ticks (1 tick = 10 ms).
+ */
 export const SAMPLE_LINE_MODEL = {
-  version: 1,
+  version: 2,
   items: [
     { id: 'raw' },
     { id: 'part', tags: ['drilled', 'bolted'] },
@@ -38,18 +42,19 @@ export const SAMPLE_LINE_MODEL = {
         outputPolicy: 'shortestQueue',
       },
     ],
+    merger: [],
     station: [
       {
         id: 's1',
         inputs: ['b2'],
         output: 'b4',
-        ops: [{ opId: 'cut', mean: 30, sd: 3 }],
+        ops: [{ opId: 'cut', mean: 3000, sd: 300 }],
       },
       {
         id: 's2',
         inputs: ['b3'],
         output: 'b5',
-        ops: [{ opId: 'cut', mean: 36, sd: 4 }],
+        ops: [{ opId: 'cut', mean: 3600, sd: 400 }],
       },
       {
         id: 's3',
@@ -57,45 +62,50 @@ export const SAMPLE_LINE_MODEL = {
         output: 'b7',
         inputPolicy: 'oldestFirst',
         ops: [
-          { opId: 'drill', mean: 20, sd: 2 },
-          { opId: 'bolt', mean: 15, sd: 1 },
-          { opId: 'paint', mean: 25, sd: 2 },
+          { opId: 'drill', mean: 2000, sd: 200 },
+          { opId: 'bolt', mean: 1500, sd: 100 },
+          { opId: 'paint', mean: 2500, sd: 200 },
         ],
       },
     ],
     sink: [{ id: 'out', inputs: ['b7'], needs: { itemId: 'product' } }],
     belt: [
-      { id: 'b1', from: 'src', to: 'sp1', travelTime: 2, capacity: 5 },
-      { id: 'b2', from: 'sp1', to: 's1', travelTime: 2, capacity: 5 },
-      { id: 'b3', from: 'sp1', to: 's2', travelTime: 2, capacity: 5 },
-      { id: 'b4', from: 's1', to: 's3', travelTime: 2, capacity: 5 },
-      { id: 'b5', from: 's2', to: 's3', travelTime: 2, capacity: 5 },
-      { id: 'b6', from: 'bolts', to: 's3', travelTime: 2, capacity: 5 },
-      { id: 'b7', from: 's3', to: 'out', travelTime: 2, capacity: 5 },
+      { id: 'b1', from: 'src', to: 'sp1', travelTime: 200, capacity: 5 },
+      { id: 'b2', from: 'sp1', to: 's1', travelTime: 200, capacity: 5 },
+      { id: 'b3', from: 'sp1', to: 's2', travelTime: 200, capacity: 5 },
+      { id: 'b4', from: 's1', to: 's3', travelTime: 200, capacity: 5 },
+      { id: 'b5', from: 's2', to: 's3', travelTime: 200, capacity: 5 },
+      { id: 'b6', from: 'bolts', to: 's3', travelTime: 200, capacity: 5 },
+      { id: 'b7', from: 's3', to: 'out', travelTime: 200, capacity: 5 },
     ],
   },
   run: {
     seed: 42,
     replications: 20,
-    horizon: 31536000,
-    warmupPct: 2,
-    confidence: 0.95,
+    horizon: 3153600000,
+    warmup: 63072000,
+    confidence: 95,
   },
-  analysis: { probes: true },
   ui: {
     layout: {
       src: { x: 0, y: 120 },
-      sp1: { x: 160, y: 120 },
     },
   },
 };
 
-export const CANDIDATES_LINE_MODEL = {
-  version: 1,
+/**
+ * Second v2 preset showcasing Spec Rev 3 features:
+ * - `nodes.merger` joining two parallel preparation lines
+ * - `operations.transform[].consumes` (packaging consumes a box)
+ * - `lognormal` station operation distribution
+ */
+export const MERGER_ASSEMBLY_LINE_MODEL = {
+  version: 2,
   items: [
     { id: 'chassis_raw' },
     { id: 'chassis', tags: ['welded', 'wired', 'tested'] },
     { id: 'harness' },
+    { id: 'box' },
     { id: 'finished_unit' },
   ],
   operations: {
@@ -104,6 +114,7 @@ export const CANDIDATES_LINE_MODEL = {
       {
         id: 'pack',
         needs: { itemId: 'chassis', tags: ['welded', 'wired', 'tested'] },
+        consumes: [{ itemId: 'box' }],
         output: 'finished_unit',
       },
     ],
@@ -126,29 +137,54 @@ export const CANDIDATES_LINE_MODEL = {
   },
   nodes: {
     source: [
-      { id: 'src_chassis', itemId: 'chassis_raw', output: 'b_in1' },
-      { id: 'src_harness', itemId: 'harness', output: 'b_in2' },
+      { id: 'src_chassis', itemId: 'chassis_raw', output: 'b_raw' },
+      { id: 'src_harness', itemId: 'harness', output: 'b_har' },
+      { id: 'src_box', itemId: 'box', output: 'b_box' },
     ],
-    splitter: [],
+    splitter: [
+      {
+        id: 'sp_prep',
+        input: 'b_raw',
+        outputs: ['b_p1', 'b_p2'],
+        outputPolicy: 'roundRobin',
+      },
+    ],
+    merger: [
+      {
+        id: 'mg_prep',
+        inputs: ['b_m1', 'b_m2'],
+        output: 'b_mid',
+        inputPolicy: 'firstBlocked',
+      },
+    ],
     station: [
       {
-        id: 'st_prep',
-        inputs: ['b_in1'],
-        output: 'b_mid',
-        candidates: [
-          { opId: 'stamp', mean: 18, sd: 2 },
-          { opId: 'weld', mean: 22, sd: 3 },
+        id: 'st_prep_a',
+        inputs: ['b_p1'],
+        output: 'b_m1',
+        ops: [
+          { opId: 'stamp', mean: 1800, sd: 200 },
+          { opId: 'weld', mean: 2200, sd: 300, dist: 'lognormal' },
+        ],
+      },
+      {
+        id: 'st_prep_b',
+        inputs: ['b_p2'],
+        output: 'b_m2',
+        ops: [
+          { opId: 'stamp', mean: 1800, sd: 200 },
+          { opId: 'weld', mean: 2200, sd: 300, dist: 'lognormal' },
         ],
       },
       {
         id: 'st_final',
-        inputs: ['b_mid', 'b_in2'],
+        inputs: ['b_mid', 'b_har', 'b_box'],
         output: 'b_out',
-        inputPolicy: 'firstBlocked',
-        candidates: [
-          { opId: 'wire_mount', mean: 24, sd: 2.5 },
-          { opId: 'qa_test', mean: 14, sd: 1.5 },
-          { opId: 'pack', mean: 12, sd: 1 },
+        inputPolicy: 'oldestFirst',
+        ops: [
+          { opId: 'wire_mount', mean: 2400, sd: 250 },
+          { opId: 'qa_test', mean: 1400, sd: 150, dist: 'lognormal' },
+          { opId: 'pack', mean: 1200, sd: 100 },
         ],
       },
     ],
@@ -160,68 +196,52 @@ export const CANDIDATES_LINE_MODEL = {
       },
     ],
     belt: [
-      {
-        id: 'b_in1',
-        from: 'src_chassis',
-        to: 'st_prep',
-        travelTime: 3,
-        capacity: 6,
-      },
-      {
-        id: 'b_in2',
-        from: 'src_harness',
-        to: 'st_final',
-        travelTime: 3,
-        capacity: 8,
-      },
-      {
-        id: 'b_mid',
-        from: 'st_prep',
-        to: 'st_final',
-        travelTime: 4,
-        capacity: 5,
-      },
-      {
-        id: 'b_out',
-        from: 'st_final',
-        to: 'sink_main',
-        travelTime: 2,
-        capacity: 5,
-      },
+      { id: 'b_raw', from: 'src_chassis', to: 'sp_prep', travelTime: 200, capacity: 6 },
+      { id: 'b_p1', from: 'sp_prep', to: 'st_prep_a', travelTime: 200, capacity: 4 },
+      { id: 'b_p2', from: 'sp_prep', to: 'st_prep_b', travelTime: 200, capacity: 4 },
+      { id: 'b_m1', from: 'st_prep_a', to: 'mg_prep', travelTime: 200, capacity: 4 },
+      { id: 'b_m2', from: 'st_prep_b', to: 'mg_prep', travelTime: 200, capacity: 4 },
+      { id: 'b_mid', from: 'mg_prep', to: 'st_final', travelTime: 300, capacity: 6 },
+      { id: 'b_har', from: 'src_harness', to: 'st_final', travelTime: 300, capacity: 8 },
+      { id: 'b_box', from: 'src_box', to: 'st_final', travelTime: 300, capacity: 8 },
+      { id: 'b_out', from: 'st_final', to: 'sink_main', travelTime: 200, capacity: 6 },
     ],
   },
   run: {
     seed: 101,
-    replications: 30,
-    horizon: 31536000,
-    warmupPct: 2,
-    confidence: 0.95,
+    replications: 20,
+    horizon: 8640000,
+    warmup: 172800,
+    confidence: 95,
   },
-  analysis: { probes: true },
   ui: {
     layout: {
       src_chassis: { x: 40, y: 80 },
       src_harness: { x: 40, y: 240 },
-      st_prep: { x: 260, y: 80 },
-      st_final: { x: 500, y: 150 },
-      sink_main: { x: 740, y: 150 },
+      src_box: { x: 40, y: 360 },
+      sp_prep: { x: 200, y: 80 },
+      st_prep_a: { x: 360, y: 20 },
+      st_prep_b: { x: 360, y: 150 },
+      mg_prep: { x: 540, y: 80 },
+      st_final: { x: 720, y: 160 },
+      sink_main: { x: 920, y: 160 },
     },
   },
 };
 
 export const PRESETS = [
   {
-    id: 'sample-v1',
-    name: 'Spec Sample Line',
+    id: 'sample-v2',
+    name: 'Spec Sample Line (v2)',
     description:
-      'Reference v1 line with raw & bolt sources, splitter, 3 stations, and 4 operations.',
+      'Spec Rev 3 Appendix B line with raw & bolt sources, splitter, 3 stations, and 4 operations (ticks).',
     model: SAMPLE_LINE_MODEL,
   },
   {
-    id: 'candidates-v1',
-    name: 'Balancer Candidates Line',
+    id: 'merger-assembly-v2',
+    name: 'Merger & Lognormal Assembly (v2)',
     description:
-      'Stations configured with unordered candidates instead of fixed ops.',
-    model: CANDIDATES_LINE_MODEL,
+      'Parallel prep stations feeding a merger, lognormal durations, and a transform operation with consumes.',
+    model: MERGER_ASSEMBLY_LINE_MODEL,
   },
 ];

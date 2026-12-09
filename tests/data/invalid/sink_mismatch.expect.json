@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "sink_mismatch",
+      "path": "/nodes/sink/1/needs"
+    }
+  ]
+}

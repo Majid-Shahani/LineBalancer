@@ -1,0 +1,9 @@
+{
+  "httpStatus": 422,
+  "issues": [
+    {
+      "code": "wrong_type",
+      "path": "/nodes/belt/0/capacity"
+    }
+  ]
+}
